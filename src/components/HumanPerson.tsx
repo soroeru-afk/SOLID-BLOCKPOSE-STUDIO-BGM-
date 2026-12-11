@@ -1,6 +1,7 @@
 import type React from 'react';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { useSpring, animated } from '@react-spring/three';
 import { PoseAngles } from '../types';
 import { getHumanGeometries } from '../lib/humanGeometry';
@@ -12,6 +13,8 @@ interface HumanPersonProps {
   color: string;
   position?: [number, number, number];
   rotationY?: number;
+  isAutoSpin?: boolean;
+  spinSpeed?: number;
   scale?: number;
   jointLimit?: boolean;
   motionSync?: boolean;
@@ -42,6 +45,8 @@ export const HumanPerson = ({
   color,
   position = [0, 0, 0],
   rotationY = 0,
+  isAutoSpin = false,
+  spinSpeed = 1.0,
   scale = 1,
   jointLimit = true,
   motionSync = true,
@@ -50,6 +55,7 @@ export const HumanPerson = ({
   isAutoCycle = false,
   isEditing = false,
 }: HumanPersonProps) => {
+  const spinGroupRef = useRef<THREE.Group>(null);
   const geo = useMemo(() => getHumanGeometries(), []);
 
   const jointColor = useMemo(() => deriveJointColor(color), [color]);
@@ -86,6 +92,21 @@ export const HumanPerson = ({
     posAnim: position,
     rotAnim: [0, rotationY, 0],
     config: transformConfig,
+  });
+
+  useFrame((_, delta) => {
+    const group = spinGroupRef.current;
+    if (!group) return;
+    const dt = Math.min(delta, 0.1);
+    if (isAutoSpin && !isEditing) {
+      group.rotation.y = (group.rotation.y + dt * spinSpeed) % (Math.PI * 2);
+    } else if (group.rotation.y !== 0) {
+      let cur = group.rotation.y % (Math.PI * 2);
+      if (cur > Math.PI) cur -= Math.PI * 2;
+      if (cur < -Math.PI) cur += Math.PI * 2;
+      const next = cur * Math.exp(-8 * dt);
+      group.rotation.y = Math.abs(next) < 0.001 ? 0 : next;
+    }
   });
 
   const bodyMat = (
@@ -261,6 +282,7 @@ export const HumanPerson = ({
 
   return (
     <animated.group position={posAnim as any} rotation={rotAnim as any} scale={[scale, scale, scale]}>
+      <group ref={spinGroupRef}>
       {/* Pelvis / Hips root (world y = 0.94; feet soles sit flush at y = 0.00) */}
       <group position={[0, 0.94, 0]}>
         <mesh geometry={geo.pelvis} castShadow receiveShadow>
@@ -367,6 +389,7 @@ export const HumanPerson = ({
         {/* Legs: Left at +X, Right at -X */}
         {renderLeg(1, legLURot, legLLRot)}
         {renderLeg(-1, legRURot, legRLRot)}
+      </group>
       </group>
     </animated.group>
   );

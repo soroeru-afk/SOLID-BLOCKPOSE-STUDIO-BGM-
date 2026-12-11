@@ -27,7 +27,9 @@ export type CharacterModelType = 'block' | 'human';
 
 export type MotionMode = 'auto' | 'soft' | 'sharp';
 
-export type ModelFacingMode = 'front' | 'orbit' | 'outward' | 'inward';
+export type ModelFacingMode = 'front' | 'orbit' | 'outward' | 'inward' | 'spin';
+
+export type CycleFilterMode = 'include' | 'exclude';
 
 export interface MotionPreset {
   id: string;
@@ -35,6 +37,7 @@ export interface MotionPreset {
   isDefault?: boolean;
   poseId: string;
   cyclePoseIds: string[];
+  cycleFilterMode?: CycleFilterMode;
   isAutoCycle: boolean;
   cycleSpeed: number;
   motionSync: boolean;
@@ -45,8 +48,10 @@ export interface MotionPreset {
   formationType: 'square' | 'circle' | 'triangle' | 'cross' | 'ring' | 'spiral';
   formationLevel: number;
   formationSpacing: number;
+  personElevation?: number;
   modelFacingMode: ModelFacingMode;
-  modelFacingAngle: number;
+  modelFacingAngle?: number;
+  modelSpinSpeed?: number;
   isSlowRotate: boolean;
   rotateSpeed: number;
   autoCameraReverse: boolean;

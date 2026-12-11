@@ -1,5 +1,7 @@
 import type React from 'react';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { useSpring, animated } from '@react-spring/three';
 import { PoseAngles } from '../types';
 import { clampHumanPose, getPoseSpringConfig } from '../constants';
@@ -10,6 +12,8 @@ interface BlockPersonProps {
   color: string;
   position?: [number, number, number];
   rotationY?: number;
+  isAutoSpin?: boolean;
+  spinSpeed?: number;
   scale?: number;
   jointLimit?: boolean;
   motionSync?: boolean;
@@ -40,6 +44,8 @@ export const BlockPerson = ({
   color,
   position = [0, 0, 0],
   rotationY = 0,
+  isAutoSpin = false,
+  spinSpeed = 1.0,
   scale = 1,
   jointLimit = true,
   motionSync = true,
@@ -48,6 +54,7 @@ export const BlockPerson = ({
   isAutoCycle = false,
   isEditing = false,
 }: BlockPersonProps) => {
+  const spinGroupRef = useRef<THREE.Group>(null);
   const safePose = useMemo(() => (jointLimit ? clampHumanPose(pose) : pose), [pose, jointLimit]);
   const transformConfig = { mass: 1.5, tension: 70, friction: 26, precision: 0.001 };
   const poseConfig = useMemo(
@@ -81,8 +88,24 @@ export const BlockPerson = ({
     config: transformConfig
   });
 
+  useFrame((_, delta) => {
+    const group = spinGroupRef.current;
+    if (!group) return;
+    const dt = Math.min(delta, 0.1);
+    if (isAutoSpin && !isEditing) {
+      group.rotation.y = (group.rotation.y + dt * spinSpeed) % (Math.PI * 2);
+    } else if (group.rotation.y !== 0) {
+      let cur = group.rotation.y % (Math.PI * 2);
+      if (cur > Math.PI) cur -= Math.PI * 2;
+      if (cur < -Math.PI) cur += Math.PI * 2;
+      const next = cur * Math.exp(-8 * dt);
+      group.rotation.y = Math.abs(next) < 0.001 ? 0 : next;
+    }
+  });
+
   return (
     <animated.group position={posAnim as any} rotation={rotAnim as any} scale={[scale, scale, scale]}>
+      <group ref={spinGroupRef}>
       {/* Lower Torso (Hips) */}
       <group position={[0, 0.8, 0]}>
         <Box size={[0.5, 0.3, 0.25]} position={[0, 0.15, 0]} color={color} />
@@ -128,6 +151,7 @@ export const BlockPerson = ({
             <Box size={[0.18, 0.4, 0.18]} position={[0, -0.2, 0]} color={color} />
           </animated.group>
         </animated.group>
+      </group>
       </group>
     </animated.group>
   );

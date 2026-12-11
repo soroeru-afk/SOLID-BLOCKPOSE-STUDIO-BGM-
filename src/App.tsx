@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, Grid, Center, PerspectiveCamera, ContactShadows, Environment } from '@react-three/drei';
 import { BlockPerson } from './components/BlockPerson';
-import { POSES as INITIAL_POSES, THEMES } from './constants';
-import { ThemeId, PosePreset, PoseAngles, AppTheme, ColorScope, ThemeColorSetting, ColorPreset } from './types';
+import { HumanPerson } from './components/HumanPerson';
+import { POSES as INITIAL_POSES, LEGACY_BLOCK_POSES, HUMAN_JOINT_LIMITS, clampHumanAngle, mirrorPoseAngles, THEMES, DEFAULT_MOTION_PRESETS } from './constants';
+import { ThemeId, PosePreset, PoseAngles, AppTheme, ColorScope, ThemeColorSetting, ColorPreset, CharacterModelType, MotionPreset, ModelFacingMode } from './types';
 import { 
   User, Palette, Library, Settings2, ZoomIn, RefreshCw, Layers, 
   Play, Pause, Plus, Minus, Save, Trash2, Edit3, SlidersHorizontal,
@@ -13,7 +14,8 @@ import {
   Camera, Video, Square, GripVertical, ChevronsUp, ChevronsDown,
   PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
   LayoutGrid, Circle, Triangle, Target, Tornado, List, FolderPlus,
-  SkipBack, SkipForward, Zap, Maximize, Minimize, Check, Monitor, Sparkles, ArrowLeftRight
+  SkipBack, SkipForward, Zap, Maximize, Minimize, Check, Monitor, Sparkles, ArrowLeftRight,
+  Copy, FlipHorizontal2, Lock, Unlock, Compass, Activity, Bookmark
 } from 'lucide-react';
 import { SoundManager, SoundEffectType } from './lib/sound';
 import { AudioDB, StoredTrack } from './lib/audioDb';
@@ -236,10 +238,10 @@ const CinematicCamera = ({ isAutoCamera, isSlowRotate, autoCameraSpeed, autoCame
         camera.updateProjectionMatrix();
       }
     } else if (isSlowRotate) {
-      // Slow Rotation only
+      // Slow Rotation only (shares reverse direction with Cinematic View)
       if (orbitRef.current) {
         orbitRef.current.autoRotate = true;
-        orbitRef.current.autoRotateSpeed = rotateSpeed; // configurable rotation
+        orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
         orbitRef.current.update();
       }
     }
@@ -350,10 +352,50 @@ export default function App() {
   const [newPresetNameInput, setNewPresetNameInput] = useState('');
   const [isSidebarPresetDropdownOpen, setIsSidebarPresetDropdownOpen] = useState(false);
 
-  // State Initialization from LocalStorage
+  // State Initialization from LocalStorage (unified across BLOCK and HUMAN with lossless legacy migration)
   const [poses, setPoses] = useState<PosePreset[]>(() => {
-    const saved = localStorage.getItem(`${STORAGE_KEY}_poses`);
-    return saved ? JSON.parse(saved) : INITIAL_POSES;
+    const savedRaw = localStorage.getItem(`${STORAGE_KEY}_poses`);
+    const savedHumanRaw = localStorage.getItem(`${STORAGE_KEY}_humanPoses`);
+
+    if (!savedRaw && !savedHumanRaw) return INITIAL_POSES;
+
+    const parsedBlock: PosePreset[] = savedRaw ? JSON.parse(savedRaw) : [];
+    const parsedHuman: PosePreset[] = savedHumanRaw ? JSON.parse(savedHumanRaw) : [];
+
+    // Start from saved poses (upgrading unmodified legacy 01-06 presets to unified defaults)
+    const migrated: PosePreset[] = parsedBlock.length > 0
+      ? parsedBlock.map((p) => {
+          const unifiedDefault = INITIAL_POSES.find(u => u.id === p.id);
+          const legacyDefault = LEGACY_BLOCK_POSES.find(l => l.id === p.id);
+          if (unifiedDefault && legacyDefault) {
+            const isLegacyUnmodified =
+              p.name === legacyDefault.name &&
+              JSON.stringify(p.angles) === JSON.stringify(legacyDefault.angles);
+            if (isLegacyUnmodified) {
+              // If user already customized this preset in humanPoses, preserve that edit
+              const humanEdited = parsedHuman.find(h => h.id === p.id);
+              if (
+                humanEdited &&
+                (humanEdited.name !== unifiedDefault.name ||
+                  JSON.stringify(humanEdited.angles) !== JSON.stringify(unifiedDefault.angles))
+              ) {
+                return humanEdited;
+              }
+              return JSON.parse(JSON.stringify(unifiedDefault));
+            }
+          }
+          return p;
+        })
+      : JSON.parse(JSON.stringify(INITIAL_POSES));
+
+    // Merge any custom poses previously created in humanPoses so nothing is lost
+    parsedHuman.forEach((hp) => {
+      if (hp.id.startsWith('custom-') && !migrated.some(m => m.id === hp.id)) {
+        migrated.push(hp);
+      }
+    });
+
+    return migrated;
   });
   const [poseId, setPoseId] = useState(() => localStorage.getItem(`${STORAGE_KEY}_poseId`) || INITIAL_POSES[0].id);
 
@@ -376,6 +418,10 @@ export default function App() {
     return saved ? parseFloat(saved) : 1.0;
   });
   const [personScale, setPersonScale] = useState(() => parseFloat(localStorage.getItem(`${STORAGE_KEY}_personScale`) || '0.5'));
+  const [characterModel, setCharacterModel] = useState<CharacterModelType>(() => {
+    const saved = localStorage.getItem(`${STORAGE_KEY}_characterModel`);
+    return saved === 'human' ? 'human' : 'block';
+  });
   const [isAutoCycle, setIsAutoCycle] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isAutoCycle`) === 'true');
   const [cycleSpeed, setCycleSpeed] = useState(() => parseInt(localStorage.getItem(`${STORAGE_KEY}_cycleSpeed`) || '3000'));
   const [customBgColor, setCustomBgColor] = useState<string | null>(() => localStorage.getItem(`${STORAGE_KEY}_customBgColor`));
@@ -652,6 +698,70 @@ export default function App() {
   const [bgmRepeatMode, setBgmRepeatMode] = useState<0 | 1 | 2>(0); // 0: Off, 1: Playlist, 2: Track
   const [selectedTrackIds, setSelectedTrackIds] = useState<Set<string>>(new Set());
   const [isRandomCycle, setIsRandomCycle] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isRandomCycle`) === 'true');
+  const [motionSync, setMotionSync] = useState<boolean>(() => {
+    const saved = localStorage.getItem(`${STORAGE_KEY}_motionSync`);
+    if (saved !== null) return saved !== 'false';
+    const legacy = localStorage.getItem(`${STORAGE_KEY}_motionMode`);
+    return legacy !== 'soft' && legacy !== 'sharp';
+  });
+  const [motionSharpness, setMotionSharpness] = useState<number>(() => {
+    const saved = localStorage.getItem(`${STORAGE_KEY}_motionSharpness`);
+    if (saved !== null) {
+      const parsed = parseInt(saved, 10);
+      if (isFinite(parsed)) return Math.max(0, Math.min(100, parsed));
+    }
+    const legacy = localStorage.getItem(`${STORAGE_KEY}_motionMode`);
+    if (legacy === 'soft') return 0;
+    if (legacy === 'sharp') return 100;
+    return 50;
+  });
+  const [customMotionPresets, setCustomMotionPresets] = useState<MotionPreset[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_customMotionPresets`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  });
+  const [activeMotionPresetId, setActiveMotionPresetId] = useState<string | null>(() => {
+    return localStorage.getItem(`${STORAGE_KEY}_activeMotionPresetId`) || null;
+  });
+  const [isMotionPresetDropdownOpen, setIsMotionPresetDropdownOpen] = useState(false);
+  const [isRegisteringMotionPreset, setIsRegisteringMotionPreset] = useState(false);
+  const [newMotionPresetName, setNewMotionPresetName] = useState('');
+  const motionPresetDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isMotionPresetDropdownOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (motionPresetDropdownRef.current && !motionPresetDropdownRef.current.contains(e.target as Node)) {
+        setIsMotionPresetDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isMotionPresetDropdownOpen]);
+
+  const [isJointLimitEnabled, setIsJointLimitEnabled] = useState<boolean>(() => localStorage.getItem(`${STORAGE_KEY}_isJointLimitEnabled`) !== 'false');
+  const [isMirrorAlternate, setIsMirrorAlternate] = useState<boolean>(() => localStorage.getItem(`${STORAGE_KEY}_isMirrorAlternate`) === 'true');
+  const [cyclePoseIds, setCyclePoseIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_cyclePoseIds`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.filter((id): id is string => typeof id === 'string');
+      }
+    } catch (e) {}
+    return [];
+  });
+  const [isMirroredFrame, setIsMirroredFrame] = useState<boolean>(false);
+  const mirrorStepRef = useRef<boolean>(false);
+  const poseIdRef = useRef<string>(poseId);
+  useEffect(() => {
+    poseIdRef.current = poseId;
+  }, [poseId]);
   const [isSlowRotate, setIsSlowRotate] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isSlowRotate`) === 'true');
   const [rotateSpeed, setRotateSpeed] = useState(() => parseFloat(localStorage.getItem(`${STORAGE_KEY}_rotateSpeed`) || '0.5'));
   const [savedCycleSpeed, setSavedCycleSpeed] = useState<number | null>(null);
@@ -721,6 +831,19 @@ export default function App() {
   // Camera settings
   const [isAutoCamera, setIsAutoCamera] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isAutoCamera`) === 'true');
   const [isAutoFormation, setIsAutoFormation] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isAutoFormation`) === 'true');
+  const [autoFormationInterval, setAutoFormationInterval] = useState<number>(() => {
+    const saved = parseFloat(localStorage.getItem(`${STORAGE_KEY}_autoFormationInterval`) || '7.5');
+    if (!isFinite(saved)) return 7.5;
+    return Math.min(30, Math.max(0.5, saved));
+  });
+  const [modelFacingMode, setModelFacingMode] = useState<'front' | 'orbit' | 'outward' | 'inward'>(() => {
+    const saved = localStorage.getItem(`${STORAGE_KEY}_modelFacingMode`);
+    return saved === 'orbit' || saved === 'outward' || saved === 'inward' ? saved : 'front';
+  });
+  const [modelFacingAngle, setModelFacingAngle] = useState<number>(() => {
+    const saved = parseFloat(localStorage.getItem(`${STORAGE_KEY}_modelFacingAngle`) || '0');
+    return isFinite(saved) ? Math.max(-180, Math.min(180, saved)) : 0;
+  });
   const [isRandomFormation, setIsRandomFormation] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isRandomFormation`) === 'true');
   const [autoCameraSpeed, setAutoCameraSpeed] = useState(() => parseFloat(localStorage.getItem(`${STORAGE_KEY}_autoCameraSpeed`) || '1'));
   const [autoCameraMinHeight, setAutoCameraMinHeight] = useState(() => parseFloat(localStorage.getItem(`${STORAGE_KEY}_autoCameraMinHeight`) || '2'));
@@ -1003,6 +1126,14 @@ export default function App() {
       'Exit Fullscreen': 'フルスクリーン終了',
       'Enter Fullscreen': 'フルスクリーン開始',
       'Auto Format Change': 'フォーマットチェンジ',
+      'Format Interval': '切替間隔',
+      'Model Facing': 'モデルの向き',
+      'Front': '正面',
+      'Orbit': '回転方向',
+      'Out': '外向き',
+      'In': '内向き',
+      'Facing Angle': '向き角度',
+      'Reset Angle': '角度リセット',
       'New Set': '新規作成',
       'Color Scope': 'カラー適用範囲',
       'Per Theme': 'テーマ別',
@@ -1031,6 +1162,58 @@ export default function App() {
       'UI THEMES': 'UIテーマ (5色)',
       'SCENE INTACT': 'シーン維持',
       'Character and background colors will remain unchanged.': 'キャラクター・背景色は変更されません',
+      'Model': 'モデル',
+      'Character Model': 'キャラクターモデル',
+      'Block Model': 'ブロックモデル',
+      'Human Model': '人間型モデル',
+      'Reset to Default': '初期値に戻す',
+      'Reset Default': '初期値に戻す',
+      'Joint Limit': '関節リミット',
+      'All Reset': '全リセット',
+      'Reset': 'リセット',
+      'SAVE': '保存',
+      'Enter pose name...': 'ポーズ名を入力...',
+      'Body Tilt': '上半身・前傾',
+      'Body Twist': '上半身・ひねり',
+      'Body Side': '上半身・左右傾き',
+      'Head Pitch': '頭・上下',
+      'Head Turn': '頭・左右',
+      'L-Arm Upper': '左腕・前後',
+      'L-Elbow': '左ひじ',
+      'L-Arm Spread': '左腕・開き',
+      'R-Arm Upper': '右腕・前後',
+      'R-Elbow': '右ひじ',
+      'R-Arm Spread': '右腕・開き',
+      'L-Leg Upper': '左脚・前後',
+      'L-Knee': '左ひざ',
+      'L-Leg Spread': '左脚・開き',
+      'R-Leg Upper': '右脚・前後',
+      'R-Knee': '右ひざ',
+      'R-Leg Spread': '右脚・開き',
+      'Mirror Loop': '左右交互',
+      'Motion Mode': '補間モード',
+      'AUTO': '連動',
+      'SYNC': '連動',
+      'SOFT': 'ソフト',
+      'SHARP': 'キビキビ',
+      'Reset Sharpness': '標準(50%)に戻す',
+      'Motion Preset': 'モーションプリセット',
+      'Select Motion Preset': 'プリセットを選択',
+      'Save Current Motion': '現在の動きを登録',
+      'Enter motion preset name': 'モーション名を入力（例: リング疾走）',
+      'Overwrite': '上書き保存',
+      'No custom motions registered': '登録済みカスタムモーションなし',
+      'DEFAULT': 'デフォルト（標準）',
+      'RING RUN': 'リング疾走',
+      'SQUAT LOOP': '屈伸ループ',
+      'SLOW SHOWCASE': 'ゆったり鑑賞',
+      'Flip L/R': '左右反転',
+      'Duplicate Pose': 'ポーズを複製',
+      'Loop Target': 'リピート対象',
+      'Toggle Loop Target': 'リピート対象に追加/解除',
+      'ALL': '全て',
+      'CLEAR': '解除',
+      'SELECTED': '選択中',
     };
     return jaDict[enText] || enText;
   };
@@ -1099,6 +1282,14 @@ export default function App() {
     localStorage.setItem(`${STORAGE_KEY}_personScale`, personScale.toString());
     localStorage.setItem(`${STORAGE_KEY}_isAutoCycle`, isAutoCycle.toString());
     localStorage.setItem(`${STORAGE_KEY}_isRandomCycle`, isRandomCycle.toString());
+    localStorage.setItem(`${STORAGE_KEY}_motionSync`, motionSync.toString());
+    localStorage.setItem(`${STORAGE_KEY}_motionSharpness`, motionSharpness.toString());
+    localStorage.setItem(`${STORAGE_KEY}_customMotionPresets`, JSON.stringify(customMotionPresets));
+    if (activeMotionPresetId) localStorage.setItem(`${STORAGE_KEY}_activeMotionPresetId`, activeMotionPresetId);
+    else localStorage.removeItem(`${STORAGE_KEY}_activeMotionPresetId`);
+    localStorage.setItem(`${STORAGE_KEY}_isJointLimitEnabled`, isJointLimitEnabled.toString());
+    localStorage.setItem(`${STORAGE_KEY}_isMirrorAlternate`, isMirrorAlternate.toString());
+    localStorage.setItem(`${STORAGE_KEY}_cyclePoseIds`, JSON.stringify(cyclePoseIds));
     localStorage.setItem(`${STORAGE_KEY}_isSlowRotate`, isSlowRotate.toString());
     localStorage.setItem(`${STORAGE_KEY}_rotateSpeed`, rotateSpeed.toString());
     localStorage.setItem(`${STORAGE_KEY}_cycleSpeed`, cycleSpeed.toString());
@@ -1111,12 +1302,16 @@ export default function App() {
     localStorage.setItem(`${STORAGE_KEY}_isSfxMuted`, isSfxMuted.toString());
     localStorage.setItem(`${STORAGE_KEY}_isAutoCamera`, isAutoCamera.toString());
     localStorage.setItem(`${STORAGE_KEY}_isAutoFormation`, isAutoFormation.toString());
+    localStorage.setItem(`${STORAGE_KEY}_autoFormationInterval`, autoFormationInterval.toString());
+    localStorage.setItem(`${STORAGE_KEY}_modelFacingMode`, modelFacingMode);
+    localStorage.setItem(`${STORAGE_KEY}_modelFacingAngle`, modelFacingAngle.toString());
     localStorage.setItem(`${STORAGE_KEY}_isRandomFormation`, isRandomFormation.toString());
     localStorage.setItem(`${STORAGE_KEY}_autoCameraSpeed`, autoCameraSpeed.toString());
     localStorage.setItem(`${STORAGE_KEY}_autoCameraMinHeight`, autoCameraMinHeight.toString());
     localStorage.setItem(`${STORAGE_KEY}_autoCameraMaxHeight`, autoCameraMaxHeight.toString());
     localStorage.setItem(`${STORAGE_KEY}_autoCameraMinDistance`, autoCameraMinDistance.toString());
     localStorage.setItem(`${STORAGE_KEY}_autoCameraMaxDistance`, autoCameraMaxDistance.toString());
+    localStorage.setItem(`${STORAGE_KEY}_autoCameraReverse`, autoCameraReverse.toString());
     localStorage.setItem(`${STORAGE_KEY}_isPoseSettingOpen`, isPoseSettingOpen.toString());
     localStorage.setItem(`${STORAGE_KEY}_isAdvancedOptionsOpen`, isAdvancedOptionsOpen.toString());
     localStorage.setItem(`${STORAGE_KEY}_isPoseLibraryOpen`, isPoseLibraryOpen.toString());
@@ -1144,7 +1339,8 @@ export default function App() {
     localStorage.setItem(`${STORAGE_KEY}_shadowAngle`, shadowAngle.toString());
     localStorage.setItem(`${STORAGE_KEY}_shadowBlur`, shadowBlur.toString());
     localStorage.setItem(`${STORAGE_KEY}_shadowLength`, shadowLength.toString());
-  }, [poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, isAutoCycle, isRandomCycle, isSlowRotate, rotateSpeed, cycleSpeed, customBgColor, soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, isPoseSettingOpen, isAdvancedOptionsOpen, isPoseLibraryOpen, isEffectSettingOpen, isBgmSettingOpen, isPlaylistSectionOpen, visualSectionOrder, soundSectionOrder, accentColor, characterColor, savedCustomCharacterColor, savedCustomBgColor, colorScope, themeColors, commonColors, isColorSettingsOpen, isSidebarOpen, sidebarPosition, sidebarWidth, appLanguage, appTheme, isHUDControlsVisible, hudOpacity, shadowOpacity, shadowAngle, shadowBlur, shadowLength]);
+    localStorage.setItem(`${STORAGE_KEY}_characterModel`, characterModel);
+  }, [poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, characterModel, isAutoCycle, isRandomCycle, motionSync, motionSharpness, customMotionPresets, activeMotionPresetId, isJointLimitEnabled, isMirrorAlternate, cyclePoseIds, isSlowRotate, rotateSpeed, cycleSpeed, customBgColor, soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, autoFormationInterval, modelFacingMode, modelFacingAngle, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, isPoseSettingOpen, isAdvancedOptionsOpen, isPoseLibraryOpen, isEffectSettingOpen, isBgmSettingOpen, isPlaylistSectionOpen, visualSectionOrder, soundSectionOrder, accentColor, characterColor, savedCustomCharacterColor, savedCustomBgColor, colorScope, themeColors, commonColors, isColorSettingsOpen, isSidebarOpen, sidebarPosition, sidebarWidth, appLanguage, appTheme, isHUDControlsVisible, hudOpacity, shadowOpacity, shadowAngle, shadowBlur, shadowLength]);
 
   // Sync sound manager state
   useEffect(() => {
@@ -1174,11 +1370,12 @@ export default function App() {
   // Export Logic
   const exportSettings = async () => {
     const data = {
-      poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, isAutoCycle, isRandomCycle, isSlowRotate, rotateSpeed, cycleSpeed, customBgColor,
-      soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, accentColor,
+      poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, characterModel, isAutoCycle, isRandomCycle, motionSync, motionSharpness, isJointLimitEnabled, isMirrorAlternate, cyclePoseIds, isSlowRotate, rotateSpeed, cycleSpeed, customBgColor,
+      soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, autoFormationInterval, modelFacingMode, modelFacingAngle, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, accentColor,
       characterColor, savedCustomCharacterColor, savedCustomBgColor, colorScope, themeColors, commonColors, isColorSettingsOpen, isPoseSettingOpen, isPoseLibraryOpen, isEffectSettingOpen, isBgmSettingOpen, isPlaylistSectionOpen, visualSectionOrder, soundSectionOrder, isSidebarOpen, sidebarPosition, sidebarWidth, isHUDControlsVisible, hudOpacity, shadowOpacity, shadowAngle, shadowBlur, shadowLength,
       playlists, activePlaylistId, isPlaylistExpanded,
       customColorPresets, activePresetId,
+      customMotionPresets, activeMotionPresetId,
       appTheme, themeDropdownMode,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -1215,8 +1412,28 @@ export default function App() {
         if (data.formationType) setFormationType(data.formationType);
         if (data.formationSpacing) setFormationSpacing(data.formationSpacing);
         if (data.personScale) setPersonScale(data.personScale);
+        if (data.characterModel === 'block' || data.characterModel === 'human') setCharacterModel(data.characterModel);
         if (data.isAutoCycle !== undefined) setIsAutoCycle(data.isAutoCycle);
         if (data.isRandomCycle !== undefined) setIsRandomCycle(data.isRandomCycle);
+        if (data.motionSync !== undefined) {
+          setMotionSync(Boolean(data.motionSync));
+        } else if (data.motionMode === 'soft' || data.motionMode === 'sharp') {
+          setMotionSync(false);
+        } else if (data.motionMode === 'auto') {
+          setMotionSync(true);
+        }
+        if (typeof data.motionSharpness === 'number' && isFinite(data.motionSharpness)) {
+          setMotionSharpness(Math.max(0, Math.min(100, Math.round(data.motionSharpness))));
+        } else if (data.motionMode === 'soft') {
+          setMotionSharpness(0);
+        } else if (data.motionMode === 'sharp') {
+          setMotionSharpness(100);
+        }
+        if (Array.isArray(data.customMotionPresets)) setCustomMotionPresets(data.customMotionPresets);
+        if (data.activeMotionPresetId !== undefined) setActiveMotionPresetId(data.activeMotionPresetId);
+        if (data.isJointLimitEnabled !== undefined) setIsJointLimitEnabled(data.isJointLimitEnabled);
+        if (data.isMirrorAlternate !== undefined) setIsMirrorAlternate(data.isMirrorAlternate);
+        if (Array.isArray(data.cyclePoseIds)) setCyclePoseIds(data.cyclePoseIds);
         if (data.isSlowRotate !== undefined) setIsSlowRotate(data.isSlowRotate);
         if (data.rotateSpeed !== undefined) setRotateSpeed(data.rotateSpeed);
         if (data.cycleSpeed) setCycleSpeed(data.cycleSpeed);
@@ -1227,6 +1444,15 @@ export default function App() {
         if (data.isSfxMuted !== undefined) setIsSfxMuted(data.isSfxMuted);
         if (data.isAutoCamera !== undefined) setIsAutoCamera(data.isAutoCamera);
         if (data.isAutoFormation !== undefined) setIsAutoFormation(data.isAutoFormation);
+        if (typeof data.autoFormationInterval === 'number' && isFinite(data.autoFormationInterval)) {
+          setAutoFormationInterval(Math.min(30, Math.max(0.5, data.autoFormationInterval)));
+        }
+        if (data.modelFacingMode === 'front' || data.modelFacingMode === 'orbit' || data.modelFacingMode === 'outward' || data.modelFacingMode === 'inward') {
+          setModelFacingMode(data.modelFacingMode);
+        }
+        if (typeof data.modelFacingAngle === 'number' && isFinite(data.modelFacingAngle)) {
+          setModelFacingAngle(Math.max(-180, Math.min(180, data.modelFacingAngle)));
+        }
         if (data.isRandomFormation !== undefined) setIsRandomFormation(data.isRandomFormation);
         if (data.autoCameraSpeed !== undefined) setAutoCameraSpeed(data.autoCameraSpeed);
         if (data.autoCameraMinHeight !== undefined) setAutoCameraMinHeight(data.autoCameraMinHeight);
@@ -1295,10 +1521,23 @@ export default function App() {
     reader.readAsText(file);
   };
 
+  const handleCharacterModelChange = (model: CharacterModelType) => {
+    if (model === characterModel) return;
+    setCharacterModel(model);
+  };
+
   const currentPose = useMemo(() => {
     if (isEditing) return editPose;
-    return poses.find(p => p.id === poseId)?.angles || poses[0].angles;
-  }, [poseId, poses, isEditing, editPose]);
+    const base = poses.find(p => p.id === poseId)?.angles || poses[0].angles;
+    return isMirroredFrame ? mirrorPoseAngles(base) : base;
+  }, [poseId, poses, isEditing, editPose, isMirroredFrame]);
+
+  useEffect(() => {
+    if (!isAutoCycle || !isMirrorAlternate) {
+      mirrorStepRef.current = false;
+      setIsMirroredFrame(false);
+    }
+  }, [isAutoCycle, isMirrorAlternate]);
 
   const baseTheme = useMemo(() => THEMES.find(t => t.id === themeId) || THEMES[0], [themeId]);
   const currentTheme = useMemo(() => {
@@ -1320,29 +1559,93 @@ export default function App() {
     };
   }, [baseTheme, customBgColor]);
 
-  // Auto-cycle logic
+  // Auto-cycle logic (shared seamlessly across BLOCK and HUMAN; supports selective loop & L/R mirror alternate)
   useEffect(() => {
     let interval: any;
     if (isAutoCycle && !isEditing) {
-          interval = setInterval(() => {
-            if (!isSfxMuted) SoundManager.playPoseChange(soundType);
-            setPoseId(prev => {
-              if (isRandomCycle && poses.length > 1) {
-                let nextIndex;
-                do {
-                  nextIndex = Math.floor(Math.random() * poses.length);
-                } while (poses[nextIndex].id === prev);
-                return poses[nextIndex].id;
-              } else {
-                const currentIndex = poses.findIndex(p => p.id === prev);
-                const nextIndex = (currentIndex + 1) % poses.length;
-                return poses[nextIndex].id;
-              }
-            });
-          }, cycleSpeed);
+      const selectedPool = cyclePoseIds.length > 0
+        ? poses.filter(p => cyclePoseIds.includes(p.id))
+        : poses;
+      const effectivePool = selectedPool.length > 0 ? selectedPool : poses;
+
+      interval = setInterval(() => {
+        if (!isSfxMuted) SoundManager.playPoseChange(soundType);
+        const prev = poseIdRef.current;
+
+        if (isMirrorAlternate) {
+          if (effectivePool.length === 1) {
+            const targetId = effectivePool[0].id;
+            if (prev !== targetId) {
+              poseIdRef.current = targetId;
+              setPoseId(targetId);
+              mirrorStepRef.current = false;
+              setIsMirroredFrame(false);
+            } else {
+              mirrorStepRef.current = !mirrorStepRef.current;
+              setIsMirroredFrame(mirrorStepRef.current);
+            }
+            return;
+          }
+
+          const inPool = effectivePool.some(p => p.id === prev);
+          if (!inPool) {
+            poseIdRef.current = effectivePool[0].id;
+            setPoseId(effectivePool[0].id);
+            mirrorStepRef.current = false;
+            setIsMirroredFrame(false);
+            return;
+          }
+
+          if (!mirrorStepRef.current) {
+            mirrorStepRef.current = true;
+            setIsMirroredFrame(true);
+            return;
+          }
+
+          mirrorStepRef.current = false;
+          setIsMirroredFrame(false);
+          let nextId: string;
+          if (isRandomCycle && effectivePool.length > 1) {
+            let nextIndex;
+            do {
+              nextIndex = Math.floor(Math.random() * effectivePool.length);
+            } while (effectivePool[nextIndex].id === prev);
+            nextId = effectivePool[nextIndex].id;
+          } else {
+            const currentIndex = effectivePool.findIndex(p => p.id === prev);
+            const nextIndex = (currentIndex + 1) % effectivePool.length;
+            nextId = effectivePool[nextIndex].id;
+          }
+          poseIdRef.current = nextId;
+          setPoseId(nextId);
+          return;
         }
-        return () => clearInterval(interval);
-      }, [isAutoCycle, isRandomCycle, poses, isEditing, cycleSpeed, soundType, isSfxMuted]);
+
+        if (mirrorStepRef.current) {
+          mirrorStepRef.current = false;
+          setIsMirroredFrame(false);
+        }
+
+        let nextId: string;
+        if (effectivePool.length === 1) {
+          nextId = effectivePool[0].id;
+        } else if (isRandomCycle && effectivePool.length > 1) {
+          let nextIndex;
+          do {
+            nextIndex = Math.floor(Math.random() * effectivePool.length);
+          } while (effectivePool[nextIndex].id === prev);
+          nextId = effectivePool[nextIndex].id;
+        } else {
+          const currentIndex = effectivePool.findIndex(p => p.id === prev);
+          const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % effectivePool.length;
+          nextId = effectivePool[nextIndex].id;
+        }
+        poseIdRef.current = nextId;
+        setPoseId(nextId);
+      }, cycleSpeed);
+    }
+    return () => clearInterval(interval);
+  }, [isAutoCycle, isRandomCycle, isMirrorAlternate, cyclePoseIds, poses, isEditing, cycleSpeed, soundType, isSfxMuted]);
     
   // Auto-cycle formation logic
   useEffect(() => {
@@ -1363,16 +1666,208 @@ export default function App() {
             return FORMATIONS[nextIndex];
           }
         });
-      }, 7500);
+      }, autoFormationInterval * 1000);
     }
     return () => clearInterval(interval);
-  }, [isAutoFormation, isRandomFormation, isEditing]);
+  }, [isAutoFormation, autoFormationInterval, isRandomFormation, isEditing]);
 
   const handlePoseChange = (id: string) => {
+    mirrorStepRef.current = false;
+    setIsMirroredFrame(false);
     if (id !== poseId) {
       setPoseId(id);
       if (!isSfxMuted) SoundManager.playPoseChange(soundType);
     }
+  };
+
+  const duplicatePose = (pose: PosePreset, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const baseName = pose.name.replace(/\s+\d+$/, '');
+    let suffix = 2;
+    let candidate = `${baseName} ${suffix}`;
+    while (poses.some(p => p.name.toLowerCase() === candidate.toLowerCase())) {
+      suffix += 1;
+      candidate = `${baseName} ${suffix}`;
+    }
+    const newPose: PosePreset = {
+      id: `custom-${Date.now()}`,
+      name: candidate,
+      angles: JSON.parse(JSON.stringify(pose.angles)),
+    };
+    setPoses(prev => [...prev, newPose]);
+    setPoseId(newPose.id);
+    mirrorStepRef.current = false;
+    setIsMirroredFrame(false);
+    if (!isSfxMuted) SoundManager.playPoseChange(soundType);
+  };
+
+  const toggleCyclePoseId = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCyclePoseIds(prev => (
+      prev.includes(id) ? prev.filter(pid => pid !== id) : [...prev, id]
+    ));
+  };
+
+  const allMotionPresets = useMemo(
+    () => [...DEFAULT_MOTION_PRESETS, ...customMotionPresets],
+    [customMotionPresets]
+  );
+
+  const activeMotionPreset = useMemo(
+    () => allMotionPresets.find(p => p.id === activeMotionPresetId) || null,
+    [allMotionPresets, activeMotionPresetId]
+  );
+
+  const isModifiedFromMotionPreset = useMemo(() => {
+    if (!activeMotionPreset) return false;
+    const sameCycleIds =
+      activeMotionPreset.cyclePoseIds.length === cyclePoseIds.length &&
+      activeMotionPreset.cyclePoseIds.every((id, idx) => id === cyclePoseIds[idx]);
+    return (
+      !sameCycleIds ||
+      activeMotionPreset.isAutoCycle !== isAutoCycle ||
+      activeMotionPreset.cycleSpeed !== cycleSpeed ||
+      activeMotionPreset.motionSync !== motionSync ||
+      activeMotionPreset.motionSharpness !== motionSharpness ||
+      activeMotionPreset.isMirrorAlternate !== isMirrorAlternate ||
+      activeMotionPreset.isRandomCycle !== isRandomCycle ||
+      activeMotionPreset.isJointLimitEnabled !== isJointLimitEnabled ||
+      activeMotionPreset.formationType !== formationType ||
+      activeMotionPreset.formationLevel !== formationLevel ||
+      activeMotionPreset.formationSpacing !== formationSpacing ||
+      activeMotionPreset.modelFacingMode !== modelFacingMode ||
+      activeMotionPreset.modelFacingAngle !== modelFacingAngle ||
+      activeMotionPreset.isSlowRotate !== isSlowRotate ||
+      activeMotionPreset.rotateSpeed !== rotateSpeed ||
+      activeMotionPreset.autoCameraReverse !== autoCameraReverse
+    );
+  }, [
+    activeMotionPreset,
+    cyclePoseIds,
+    isAutoCycle,
+    cycleSpeed,
+    motionSync,
+    motionSharpness,
+    isMirrorAlternate,
+    isRandomCycle,
+    isJointLimitEnabled,
+    formationType,
+    formationLevel,
+    formationSpacing,
+    modelFacingMode,
+    modelFacingAngle,
+    isSlowRotate,
+    rotateSpeed,
+    autoCameraReverse,
+  ]);
+
+  const applyMotionPreset = (preset: MotionPreset) => {
+    const validPoseId = poses.some(p => p.id === preset.poseId)
+      ? preset.poseId
+      : (poses[0]?.id || INITIAL_POSES[0].id);
+    const validCycleIds = preset.cyclePoseIds.filter(id => poses.some(p => p.id === id));
+
+    mirrorStepRef.current = false;
+    setIsMirroredFrame(false);
+    poseIdRef.current = validPoseId;
+    setPoseId(validPoseId);
+    setCyclePoseIds(validCycleIds);
+    setIsAutoCycle(preset.isAutoCycle);
+    setCycleSpeed(preset.cycleSpeed);
+    setMotionSync(preset.motionSync);
+    setMotionSharpness(preset.motionSharpness);
+    setIsMirrorAlternate(preset.isMirrorAlternate);
+    setIsRandomCycle(preset.isRandomCycle);
+    setIsJointLimitEnabled(preset.isJointLimitEnabled);
+    setFormationType(preset.formationType);
+    setFormationLevel(preset.formationLevel);
+    setFormationSpacing(preset.formationSpacing);
+    setModelFacingMode(preset.modelFacingMode);
+    setModelFacingAngle(preset.modelFacingAngle);
+    setIsSlowRotate(preset.isSlowRotate);
+    setRotateSpeed(preset.rotateSpeed);
+    setAutoCameraReverse(preset.autoCameraReverse);
+
+    if (orbitRef.current && !isAutoCamera) {
+      orbitRef.current.autoRotate = preset.isSlowRotate;
+      orbitRef.current.autoRotateSpeed = preset.rotateSpeed * (preset.autoCameraReverse ? -1 : 1);
+    }
+
+    setActiveMotionPresetId(preset.id);
+    setIsMotionPresetDropdownOpen(false);
+    if (!isSfxMuted) SoundManager.playPoseChange(soundType);
+  };
+
+  const buildCurrentMotionSnapshot = (id: string, name: string): MotionPreset => ({
+    id,
+    name,
+    poseId,
+    cyclePoseIds: [...cyclePoseIds],
+    isAutoCycle,
+    cycleSpeed,
+    motionSync,
+    motionSharpness,
+    isMirrorAlternate,
+    isRandomCycle,
+    isJointLimitEnabled,
+    formationType,
+    formationLevel,
+    formationSpacing,
+    modelFacingMode: modelFacingMode as ModelFacingMode,
+    modelFacingAngle,
+    isSlowRotate,
+    rotateSpeed,
+    autoCameraReverse,
+  });
+
+  const handleRegisterMotionPreset = (nameInput: string) => {
+    const count = customMotionPresets.length + 1;
+    const finalName = nameInput.trim() || `MOTION ${String(count).padStart(2, '0')}`;
+    const newPreset = buildCurrentMotionSnapshot(`motion-${Date.now()}`, finalName);
+    setCustomMotionPresets(prev => [...prev, newPreset]);
+    setActiveMotionPresetId(newPreset.id);
+    setIsRegisteringMotionPreset(false);
+    setNewMotionPresetName('');
+    setIsMotionPresetDropdownOpen(false);
+    if (!isSfxMuted) SoundManager.playPoseChange(soundType);
+  };
+
+  const handleUpdateMotionPreset = () => {
+    if (!activeMotionPreset || activeMotionPreset.isDefault) return;
+    const updatedPreset = buildCurrentMotionSnapshot(activeMotionPreset.id, activeMotionPreset.name);
+    setCustomMotionPresets(prev => prev.map(p => (p.id === activeMotionPreset.id ? updatedPreset : p)));
+    if (!isSfxMuted) SoundManager.playPoseChange(soundType);
+  };
+
+  const handleDeleteMotionPreset = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCustomMotionPresets(prev => prev.filter(p => p.id !== id));
+    if (activeMotionPresetId === id) {
+      setActiveMotionPresetId(null);
+    }
+  };
+
+  const isPresetModified = useCallback((pose: PosePreset) => {
+    const def = INITIAL_POSES.find(p => p.id === pose.id);
+    if (!def) return false;
+    return def.name !== pose.name || JSON.stringify(def.angles) !== JSON.stringify(pose.angles);
+  }, []);
+
+  const resetPresetToDefault = (id: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const def = INITIAL_POSES.find(p => p.id === id);
+    if (!def) return;
+    const restored: PosePreset = {
+      id: def.id,
+      name: def.name,
+      angles: JSON.parse(JSON.stringify(def.angles)),
+    };
+    setPoses(prev => prev.map(p => (p.id === id ? restored : p)));
+    if (editingPoseId === id) {
+      setEditPoseName(restored.name);
+      setEditPose(JSON.parse(JSON.stringify(restored.angles)));
+    }
+    if (!isSfxMuted) SoundManager.playPoseChange(soundType);
   };
 
   const startEditing = (pose?: PosePreset) => {
@@ -1392,9 +1887,10 @@ export default function App() {
     if (editingPoseId) {
       setPoses(prev => prev.map(p => 
         p.id === editingPoseId 
-          ? { ...p, name: editPoseName, angles: { ...editPose } } 
+          ? { ...p, name: editPoseName || p.name, angles: { ...editPose } } 
           : p
       ));
+      setPoseId(editingPoseId);
     } else {
       const newPose: PosePreset = {
         id: `custom-${Date.now()}`,
@@ -1415,6 +1911,7 @@ export default function App() {
     if (window.confirm('Delete this custom pose?')) {
       const remainingPoses = poses.filter(p => p.id !== id);
       setPoses(remainingPoses);
+      setCyclePoseIds(prev => prev.filter(pid => pid !== id));
       if (poseId === id) {
         setPoseId(INITIAL_POSES[0].id);
       }
@@ -1422,28 +1919,29 @@ export default function App() {
   };
 
   const updateEditPart = (part: keyof PoseAngles, axis: 0 | 1 | 2, value: number) => {
+    const safeVal = isJointLimitEnabled ? clampHumanAngle(part, axis, value) : value;
     setEditPose(prev => {
       const current = prev[part] || [0, 0, 0];
       const next = [...current] as [number, number, number];
-      next[axis] = value;
+      next[axis] = safeVal;
       
       const newState = { ...prev, [part]: next };
 
       if (isSymmetric) {
-        let mirrorPart: string | null = null;
-        if (part.includes('_l_')) mirrorPart = part.replace('_l_', '_r_');
-        else if (part.includes('_r_')) mirrorPart = part.replace('_r_', '_l_');
+        let mirrorPart: keyof PoseAngles | null = null;
+        if (part.includes('_l_')) mirrorPart = part.replace('_l_', '_r_') as keyof PoseAngles;
+        else if (part.includes('_r_')) mirrorPart = part.replace('_r_', '_l_') as keyof PoseAngles;
 
         if (mirrorPart) {
-          const mirrorVal = [...(prev[mirrorPart as keyof PoseAngles] || [0, 0, 0])] as [number, number, number];
+          const mirrorVal = [...(prev[mirrorPart] || [0, 0, 0])] as [number, number, number];
           // Mirroring logic: 
           // Axis 0 (Pitch/Forward): Same value
           // Axis 1 (Yaw/Twist): Negated value
           // Axis 2 (Roll/Spread): Negated value
-          if (axis === 0) mirrorVal[0] = value;
-          else mirrorVal[axis] = -value;
+          const rawMirror = axis === 0 ? safeVal : -safeVal;
+          mirrorVal[axis] = isJointLimitEnabled ? clampHumanAngle(mirrorPart, axis, rawMirror) : rawMirror;
           
-          newState[mirrorPart as keyof PoseAngles] = mirrorVal;
+          newState[mirrorPart] = mirrorVal;
         }
       }
 
@@ -1728,7 +2226,7 @@ export default function App() {
   const handleBgmUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || !files.length) return;
-    const fileList = Array.from(files);
+    const fileList = Array.from<File>(files);
     await processAudioGroups([{ folderName: null, files: fileList }]);
     e.target.value = '';
   };
@@ -1736,7 +2234,7 @@ export default function App() {
   const handleFolderUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || !files.length) return;
-    const fileList = Array.from(files);
+    const fileList = Array.from<File>(files);
     
     // Group files by top-level folder name from webkitRelativePath
     const folderMap = new Map<string | null, File[]>();
@@ -2296,6 +2794,242 @@ export default function App() {
       ) : null,
       (
         <div className="flex flex-col gap-3">
+          {/* Motion Preset Selector & Save/Overwrite */}
+          <div className={`pb-3 border-b space-y-1.5 ${appTheme === 'mocha' ? 'border-[#C8BCAB]' : (appTheme === 'black' ? 'border-[#222225]' : 'border-[#323238]/50')}`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Bookmark className={`w-3 h-3 ${activeMotionPreset ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
+                <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>
+                  {t('Motion Preset')}
+                </span>
+              </div>
+              {activeMotionPreset && isModifiedFromMotionPreset && (
+                <span className="text-[7px] font-mono uppercase tracking-wider px-1 border border-amber-500/40 text-amber-500/90 leading-tight">
+                  {t('Modified')}
+                </span>
+              )}
+            </div>
+
+            <div className="relative" ref={motionPresetDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setIsMotionPresetDropdownOpen(!isMotionPresetDropdownOpen)}
+                className={`w-full px-2.5 py-1.5 border flex items-center justify-between text-[10px] font-mono transition-colors cursor-pointer ${
+                  appTheme === 'mocha'
+                    ? 'bg-[#EDE4D3] border-[#9E8C7A] text-[#382B20] hover:border-[#382B20]'
+                    : (appTheme === 'light'
+                      ? 'bg-white border-gray-300 text-gray-800 hover:border-gray-500'
+                      : (appTheme === 'peper'
+                        ? 'bg-white border-[#C2B6A2] text-[#3A2F24] hover:border-[#8C7B68]'
+                        : 'bg-[#121214] border-[#323238] text-gray-200 hover:border-gray-500'))
+                }`}
+              >
+                <span className="font-bold uppercase truncate">
+                  {activeMotionPreset ? (activeMotionPreset.isDefault ? t(activeMotionPreset.name) : activeMotionPreset.name) : t('Select Motion Preset')}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {activeMotionPreset && (
+                    <span className="text-[8px] opacity-60">
+                      {activeMotionPreset.isAutoCycle ? `${(activeMotionPreset.cycleSpeed / 1000).toFixed(2)}s` : t('OFF')}
+                    </span>
+                  )}
+                  <ChevronDown className={`w-3 h-3 transition-transform ${isMotionPresetDropdownOpen ? 'rotate-180' : ''}`} />
+                </div>
+              </button>
+
+              {isMotionPresetDropdownOpen && (
+                <div className={`absolute left-0 right-0 top-full mt-1 border shadow-2xl z-50 py-1 flex flex-col text-[10px] font-mono max-h-56 overflow-y-auto no-scrollbar ${
+                  appTheme === 'mocha'
+                    ? 'bg-[#EDE4D3] border-[#9E8C7A] text-[#382B20]'
+                    : (appTheme === 'light'
+                      ? 'bg-white border-gray-300 text-gray-800'
+                      : (appTheme === 'peper'
+                        ? 'bg-[#EBE4D5] border-[#C2B6A2] text-[#3A2F24]'
+                        : 'bg-[#1E1E22] border-[#323238] text-gray-300'))
+                }`}>
+                  <div className={`px-2.5 py-1 text-[8px] font-bold uppercase tracking-widest border-b ${
+                    appTheme === 'mocha'
+                      ? 'text-[#5C4C3E] bg-[#DDD3C3] border-[#9E8C7A]'
+                      : (appTheme === 'light'
+                        ? 'text-gray-600 bg-gray-100 border-gray-200'
+                        : (appTheme === 'peper'
+                          ? 'text-[#5F5241] bg-[#DDD4C4] border-[#C2B6A2]'
+                          : 'text-gray-400 bg-[#121214] border-[#323238]/60'))
+                  }`}>
+                    ── {t('DEFAULT PRESETS')} ──
+                  </div>
+                  {DEFAULT_MOTION_PRESETS.map(preset => {
+                    const isSelected = activeMotionPresetId === preset.id && !isModifiedFromMotionPreset;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => applyMotionPreset(preset)}
+                        className={`w-full px-2.5 py-1.5 flex items-center justify-between transition-colors text-left cursor-pointer ${
+                          isSelected
+                            ? 'bg-[var(--accent)] !text-white force-white-text font-bold'
+                            : (appTheme === 'mocha'
+                              ? 'text-[#382B20] hover:text-[#1F1813] hover:bg-[#DDD3C3]'
+                              : (appTheme === 'light'
+                                ? 'text-gray-700 hover:text-black hover:bg-gray-100'
+                                : (appTheme === 'peper'
+                                  ? 'text-[#5F5241] hover:text-[#2B221A] hover:bg-[#DDD4C4]'
+                                  : 'text-gray-300 hover:text-white hover:bg-[#323238]')))
+                        }`}
+                      >
+                        <span className="truncate">{t(preset.name)}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[8px] opacity-70">{preset.isAutoCycle ? `${(preset.cycleSpeed / 1000).toFixed(2)}s` : t('OFF')}</span>
+                          {isSelected && <Check className="w-3 h-3" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  <div className={`px-2.5 py-1 mt-1 text-[8px] font-bold uppercase tracking-widest border-t border-b flex items-center justify-between ${
+                    appTheme === 'mocha'
+                      ? 'text-[#5C4C3E] bg-[#DDD3C3] border-[#9E8C7A]'
+                      : (appTheme === 'light'
+                        ? 'text-gray-600 bg-gray-100 border-gray-200'
+                        : (appTheme === 'peper'
+                          ? 'text-[#5F5241] bg-[#DDD4C4] border-[#C2B6A2]'
+                          : 'text-gray-400 bg-[#121214] border-[#323238]/60'))
+                  }`}>
+                    <span>── {t('CUSTOM SETS')} ──</span>
+                    <span className="text-[7px] text-gray-500 font-normal">({customMotionPresets.length})</span>
+                  </div>
+
+                  {customMotionPresets.length === 0 ? (
+                    <div className="px-2.5 py-2 text-[9px] text-gray-500 text-center italic">
+                      {t('No custom motions registered')}
+                    </div>
+                  ) : (
+                    customMotionPresets.map(preset => {
+                      const isSelected = activeMotionPresetId === preset.id && !isModifiedFromMotionPreset;
+                      return (
+                        <div
+                          key={preset.id}
+                          className={`w-full px-2.5 py-1.5 flex items-center justify-between transition-colors text-left group ${
+                            isSelected
+                              ? 'bg-[var(--accent)] !text-white force-white-text font-bold'
+                              : (appTheme === 'mocha'
+                                ? 'text-[#382B20] hover:text-[#1F1813] hover:bg-[#DDD3C3]'
+                                : (appTheme === 'light'
+                                  ? 'text-gray-700 hover:text-black hover:bg-gray-100'
+                                  : (appTheme === 'peper'
+                                    ? 'text-[#5F5241] hover:text-[#2B221A] hover:bg-[#DDD4C4]'
+                                    : 'text-gray-300 hover:text-white hover:bg-[#323238]')))
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => applyMotionPreset(preset)}
+                            className="flex items-center justify-between gap-2 flex-1 min-w-0 text-left cursor-pointer"
+                          >
+                            <span className="truncate">{preset.name}</span>
+                            <span className="text-[8px] opacity-70 shrink-0">{preset.isAutoCycle ? `${(preset.cycleSpeed / 1000).toFixed(2)}s` : t('OFF')}</span>
+                          </button>
+                          <div className="flex items-center gap-1 ml-1.5">
+                            {isSelected && <Check className="w-3 h-3" />}
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteMotionPreset(preset.id, e)}
+                              title={t('Delete')}
+                              className="p-0.5 opacity-60 hover:opacity-100 hover:text-red-400 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+
+            {isRegisteringMotionPreset ? (
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={newMotionPresetName}
+                  onChange={(e) => setNewMotionPresetName(e.target.value)}
+                  placeholder={t('Enter motion preset name')}
+                  className={`flex-1 min-w-0 border px-2 py-1 text-[9px] font-mono outline-none focus:border-[var(--accent)] ${
+                    appTheme === 'mocha'
+                      ? 'bg-[#EDE4D3] border-[#9E8C7A] text-[#382B20]'
+                      : (appTheme === 'light'
+                        ? 'bg-white border-gray-300 text-gray-800'
+                        : (appTheme === 'peper'
+                          ? 'bg-white border-[#C2B6A2] text-[#3A2F24]'
+                          : 'bg-[#121214] border-[#323238] text-white'))
+                  }`}
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleRegisterMotionPreset(newMotionPresetName);
+                    if (e.key === 'Escape') {
+                      setIsRegisteringMotionPreset(false);
+                      setNewMotionPresetName('');
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleRegisterMotionPreset(newMotionPresetName)}
+                  className="px-2 py-1 bg-[var(--accent)] !text-white force-white-text text-[9px] font-bold uppercase transition-colors cursor-pointer shrink-0"
+                >
+                  {t('Save')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRegisteringMotionPreset(false);
+                    setNewMotionPresetName('');
+                  }}
+                  className={`px-1.5 py-1 text-[9px] uppercase transition-colors cursor-pointer shrink-0 ${
+                    appTheme === 'mocha' ? 'text-[#594A3D] hover:text-[#1F1813]' : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {t('Cancel')}
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMotionPresetDropdownOpen(false);
+                    setIsRegisteringMotionPreset(true);
+                  }}
+                  className={`flex-1 py-1 px-2 border border-dashed text-[8px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                    appTheme === 'mocha'
+                      ? 'border-[#7C6856] text-[#382B20] hover:bg-[#EDE4D3]'
+                      : (appTheme === 'light'
+                        ? 'border-gray-400 text-gray-700 hover:bg-gray-100'
+                        : 'border-[#323238] text-gray-400 hover:border-[var(--accent)] hover:text-[var(--accent)]')
+                  }`}
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                  {t('Save Current Motion')}
+                </button>
+                {activeMotionPreset && !activeMotionPreset.isDefault && isModifiedFromMotionPreset && (
+                  <button
+                    type="button"
+                    onClick={handleUpdateMotionPreset}
+                    className={`px-2 py-1 border text-[8px] font-bold uppercase tracking-wider flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
+                      appTheme === 'light'
+                        ? 'bg-[#555555] border-[#555555] !text-white force-white-text'
+                        : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`
+                    }`}
+                  >
+                    <Save className="w-2.5 h-2.5" />
+                    {t('Overwrite')}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Auto Cycle Row */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -2418,12 +3152,69 @@ export default function App() {
                 if (!isSfxMuted) minSpeed = 1000;
                 setCycleSpeed(Math.max(minSpeed, Math.min(10000, finalSpeed)));
               }}
-              className={`w-full h-1 appearance-none cursor-pointer mb-4 ${
+              className={`w-full h-1 appearance-none cursor-pointer mb-3 ${
                 appTheme === 'mocha' 
                   ? 'bg-[#A3917F] accent-[#C48A58]' 
                   : (appTheme === 'light' ? 'bg-gray-300 accent-[#555555]' : `${appTheme === 'black' ? 'bg-[#4A4A52]' : 'bg-[#2A2A30]'} ${highlightClasses.accent}`)
               }`}
             />
+
+            <div className="mb-3 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Activity className={`w-3.5 h-3.5 ${motionSync ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
+                  <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>
+                    {t('Motion Mode')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMotionSync(!motionSync)}
+                  className={`px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
+                    motionSync
+                      ? (appTheme === 'light'
+                          ? 'bg-[#555555] border-[#555555] !text-white force-white-text'
+                          : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`)
+                      : (appTheme === 'mocha'
+                          ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D] hover:border-[#382B20]'
+                          : (appTheme === 'light'
+                              ? 'bg-gray-100 border-gray-300 text-gray-600 hover:border-gray-500'
+                              : 'bg-[#1a1a1e] border-[#323238] text-gray-400 hover:border-gray-500'))
+                  }`}
+                >
+                  {t('SYNC')}
+                </button>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={motionSharpness}
+                onChange={(e) => setMotionSharpness(parseInt(e.target.value, 10))}
+                className={`w-full h-1 appearance-none cursor-pointer ${
+                  appTheme === 'mocha'
+                    ? 'bg-[#A3917F] accent-[#C48A58]'
+                    : (appTheme === 'light' ? 'bg-gray-300 accent-[#555555]' : `${appTheme === 'black' ? 'bg-[#4A4A52]' : 'bg-[#2A2A30]'} ${highlightClasses.accent}`)
+                }`}
+              />
+              <div className="flex items-center justify-between text-[8px] font-mono uppercase tracking-wider">
+                <span className={appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500'}>{t('SOFT')}</span>
+                <button
+                  type="button"
+                  onClick={() => setMotionSharpness(50)}
+                  title={t('Reset Sharpness')}
+                  className={`font-bold px-1 border leading-tight cursor-pointer transition-colors ${
+                    motionSharpness !== 50
+                      ? `${highlightClasses.text} ${appTheme === 'mocha' ? 'bg-[#EDE4D3] border-[#7C6856]' : (appTheme === 'peper' || appTheme === 'light' ? 'bg-white border-gray-300' : 'bg-[#1a1a1e] border-[#323238]')}`
+                      : `opacity-70 ${appTheme === 'mocha' ? 'bg-[#EDE4D3] border-[#7C6856]/50 text-[#594A3D]' : (appTheme === 'peper' || appTheme === 'light' ? 'bg-white border-gray-300 text-gray-500' : 'bg-[#1a1a1e] border-[#323238] text-gray-500')}`
+                  }`}
+                >
+                  {motionSharpness}%
+                </button>
+                <span className={appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500'}>{t('SHARP')}</span>
+              </div>
+            </div>
 
             <div className="flex items-center justify-between py-1">
               <div className="flex items-center gap-2">
@@ -2454,6 +3245,64 @@ export default function App() {
 
             <div className="flex items-center justify-between py-1">
               <div className="flex items-center gap-2">
+                <FlipHorizontal2 className={`w-3.5 h-3.5 ${isMirrorAlternate ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
+                <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>{t('Mirror Loop')}</span>
+              </div>
+              <button 
+                onClick={() => setIsMirrorAlternate(!isMirrorAlternate)}
+                className={`w-10 h-5 transition-colors relative border ${
+                  isMirrorAlternate 
+                    ? (appTheme === 'red' ? 'bg-transparent border-[#9E3737]' : `bg-transparent ${highlightClasses.border}`) 
+                    : (appTheme === 'mocha' 
+                        ? 'border-[#7C6856] bg-[#C8BEAE]' 
+                        : (appTheme === 'red' 
+                            ? 'border-[#9E3737] bg-[#140707]' 
+                            : (appTheme === 'light' ? 'border-gray-400 bg-gray-200' : 'border-gray-500 bg-[#1a1a1e]')))
+                }`}
+              >
+                <div className={`absolute top-[1px] w-4 h-4 transition-all ${
+                  isMirrorAlternate 
+                    ? `${highlightClasses.bg} right-[1px]` 
+                    : (appTheme === 'mocha' 
+                        ? 'bg-[#6E5D4E] left-[1px]' 
+                        : (appTheme === 'light' ? 'bg-white left-[1px] shadow-sm' : 'bg-gray-500 left-[1px]'))
+                }`} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between py-1">
+              <div className="flex items-center gap-2">
+                {isJointLimitEnabled ? (
+                  <Lock className={`w-3.5 h-3.5 ${highlightClasses.text}`} />
+                ) : (
+                  <Unlock className={`w-3.5 h-3.5 ${appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500'}`} />
+                )}
+                <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>{t('Joint Limit')}</span>
+              </div>
+              <button 
+                onClick={() => setIsJointLimitEnabled(!isJointLimitEnabled)}
+                className={`w-10 h-5 transition-colors relative border ${
+                  isJointLimitEnabled 
+                    ? (appTheme === 'red' ? 'bg-transparent border-[#9E3737]' : `bg-transparent ${highlightClasses.border}`) 
+                    : (appTheme === 'mocha' 
+                        ? 'border-[#7C6856] bg-[#C8BEAE]' 
+                        : (appTheme === 'red' 
+                            ? 'border-[#9E3737] bg-[#140707]' 
+                            : (appTheme === 'light' ? 'border-gray-400 bg-gray-200' : 'border-gray-500 bg-[#1a1a1e]')))
+                }`}
+              >
+                <div className={`absolute top-[1px] w-4 h-4 transition-all ${
+                  isJointLimitEnabled 
+                    ? `${highlightClasses.bg} right-[1px]` 
+                    : (appTheme === 'mocha' 
+                        ? 'bg-[#6E5D4E] left-[1px]' 
+                        : (appTheme === 'light' ? 'bg-white left-[1px] shadow-sm' : 'bg-gray-500 left-[1px]'))
+                }`} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between py-1">
+              <div className="flex items-center gap-2">
                 <Camera className={`w-3.5 h-3.5 ${isSlowRotate ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
                 <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>{t('Auto Turn')}</span>
               </div>
@@ -2463,7 +3312,7 @@ export default function App() {
                   setIsSlowRotate(next);
                   if (orbitRef.current) {
                     orbitRef.current.autoRotate = next;
-                    orbitRef.current.autoRotateSpeed = rotateSpeed;
+                    orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
                   }
                 }}
                 className={`w-10 h-5 transition-colors relative border ${
@@ -2487,34 +3336,137 @@ export default function App() {
             </div>
 
             {isSlowRotate && (
-              <div className="pt-2 pb-1 space-y-1">
-                <div className="flex justify-between items-center mb-1">
-                  <label className="text-[9px] font-bold text-gray-500 uppercase">{t('Turn Speed')}</label>
-                  <span className={`text-[9px] font-mono font-bold ${highlightClasses.text} ${appTheme === 'mocha' ? 'bg-[#EDE4D3] border-[#7C6856]' : (appTheme === 'peper' || appTheme === 'light' ? 'bg-white border-gray-300' : 'bg-[#1a1a1e] border-[#323238]')} border px-1.5 py-0.5 leading-none transition-colors`}>
-                    {rotateSpeed.toFixed(1)}x
-                  </span>
+              <div className="pt-2 pb-1 space-y-2.5">
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="text-[9px] font-bold text-gray-500 uppercase">{t('Turn Speed')}</label>
+                    <span className={`text-[9px] font-mono font-bold ${highlightClasses.text} ${appTheme === 'mocha' ? 'bg-[#EDE4D3] border-[#7C6856]' : (appTheme === 'peper' || appTheme === 'light' ? 'bg-white border-gray-300' : 'bg-[#1a1a1e] border-[#323238]')} border px-1.5 py-0.5 leading-none transition-colors`}>
+                      {rotateSpeed.toFixed(1)}x
+                    </span>
+                  </div>
+                  <input 
+                    type="range" 
+                    min="0.1" 
+                    max="10" 
+                    step="0.1" 
+                    value={rotateSpeed} 
+                    onChange={(e) => {
+                      const speed = parseFloat(e.target.value);
+                      setRotateSpeed(speed);
+                      if (orbitRef.current) {
+                        orbitRef.current.autoRotateSpeed = speed * (autoCameraReverse ? -1 : 1);
+                      }
+                    }}
+                    className={`w-full h-1 appearance-none cursor-pointer ${
+                      appTheme === 'mocha' 
+                        ? 'bg-[#A3917F] accent-[#C48A58]' 
+                        : (appTheme === 'light' ? 'bg-gray-300 accent-[#555555]' : `${appTheme === 'black' ? 'bg-[#4A4A52]' : 'bg-[#2A2A30]'} ${highlightClasses.accent}`)
+                    }`}
+                  />
                 </div>
-                <input 
-                  type="range" 
-                  min="0.1" 
-                  max="10" 
-                  step="0.1" 
-                  value={rotateSpeed} 
-                  onChange={(e) => {
-                    const speed = parseFloat(e.target.value);
-                    setRotateSpeed(speed);
-                    if (orbitRef.current) {
-                      orbitRef.current.autoRotateSpeed = speed;
-                    }
-                  }}
-                  className={`w-full h-1 appearance-none cursor-pointer ${
-                    appTheme === 'mocha' 
-                      ? 'bg-[#A3917F] accent-[#C48A58]' 
-                      : (appTheme === 'light' ? 'bg-gray-300 accent-[#555555]' : `${appTheme === 'black' ? 'bg-[#4A4A52]' : 'bg-[#2A2A30]'} ${highlightClasses.accent}`)
-                  }`}
-                />
+                <div className="flex items-center justify-between pt-0.5">
+                  <label className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#594A3D]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>
+                    {t('Reverse Rotation')}
+                  </label>
+                  <button
+                    onClick={() => {
+                      const nextReverse = !autoCameraReverse;
+                      setAutoCameraReverse(nextReverse);
+                      if (orbitRef.current && !isAutoCamera) {
+                        orbitRef.current.autoRotateSpeed = rotateSpeed * (nextReverse ? -1 : 1);
+                      }
+                    }}
+                    className={`w-10 h-5 transition-colors relative border cursor-pointer ${
+                      autoCameraReverse
+                        ? (appTheme === 'red' ? 'bg-transparent border-[#9E3737]' : `bg-transparent ${highlightClasses.border}`)
+                        : (appTheme === 'mocha'
+                            ? 'border-[#7C6856] bg-[#C8BEAE]'
+                            : (appTheme === 'red'
+                                ? 'border-[#9E3737] bg-[#140707]'
+                                : (appTheme === 'light' ? 'border-gray-400 bg-gray-200' : 'border-gray-500 bg-[#1a1a1e]')))
+                    }`}
+                  >
+                    <div className={`absolute top-[1px] w-4 h-4 transition-all ${
+                      autoCameraReverse
+                        ? `${highlightClasses.bg} right-[1px]`
+                        : (appTheme === 'mocha'
+                            ? 'bg-[#6E5D4E] left-[1px]'
+                            : (appTheme === 'light' ? 'bg-white left-[1px] shadow-sm' : 'bg-gray-500 left-[1px]'))
+                    }`} />
+                  </button>
+                </div>
               </div>
             )}
+
+            <div className="pt-2 pb-1 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Compass className={`w-3.5 h-3.5 ${modelFacingMode !== 'front' || modelFacingAngle !== 0 ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
+                  <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>
+                    {t('Model Facing')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModelFacingAngle(0)}
+                  disabled={modelFacingAngle === 0}
+                  title={t('Reset Angle')}
+                  className={`text-[9px] font-mono font-bold border px-1.5 py-0.5 leading-none transition-colors ${
+                    modelFacingAngle !== 0
+                      ? `${highlightClasses.text} cursor-pointer ${appTheme === 'mocha' ? 'bg-[#EDE4D3] border-[#7C6856]' : (appTheme === 'peper' || appTheme === 'light' ? 'bg-white border-gray-300' : 'bg-[#1a1a1e] border-[#323238]')}`
+                      : `opacity-60 cursor-default ${appTheme === 'mocha' ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D]' : (appTheme === 'peper' || appTheme === 'light' ? 'bg-white border-gray-300 text-gray-500' : 'bg-[#1a1a1e] border-[#323238] text-gray-500')}`
+                  }`}
+                >
+                  {modelFacingAngle > 0 ? `+${modelFacingAngle}°` : `${modelFacingAngle}°`}
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {(
+                  [
+                    { id: 'front', label: 'Front' },
+                    { id: 'orbit', label: 'Orbit' },
+                    { id: 'outward', label: 'Out' },
+                    { id: 'inward', label: 'In' },
+                  ] as const
+                ).map((mode) => {
+                  const active = modelFacingMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setModelFacingMode(mode.id)}
+                      className={`py-1 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
+                        active
+                          ? (appTheme === 'light'
+                              ? 'bg-[#555555] border-[#555555] !text-white force-white-text'
+                              : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`)
+                          : (appTheme === 'mocha'
+                              ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D] hover:border-[#382B20]'
+                              : (appTheme === 'light'
+                                  ? 'bg-gray-100 border-gray-300 text-gray-600 hover:border-gray-500'
+                                  : 'bg-[#1a1a1e] border-[#323238] text-gray-400 hover:border-gray-500'))
+                      }`}
+                    >
+                      {t(mode.label)}
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                type="range"
+                min="-180"
+                max="180"
+                step="5"
+                value={modelFacingAngle}
+                onChange={(e) => setModelFacingAngle(parseInt(e.target.value, 10))}
+                title={t('Facing Angle')}
+                className={`w-full h-1 appearance-none cursor-pointer ${
+                  appTheme === 'mocha'
+                    ? 'bg-[#A3917F] accent-[#C48A58]'
+                    : (appTheme === 'light' ? 'bg-gray-300 accent-[#555555]' : `${appTheme === 'black' ? 'bg-[#4A4A52]' : 'bg-[#2A2A30]'} ${highlightClasses.accent}`)
+                }`}
+              />
+            </div>
 
             {/* Collapsible Advanced Options Sub-section */}
             <div className={`mt-3 pt-3 border-t ${appTheme === 'mocha' ? 'border-[#7C6856]' : (appTheme === 'light' ? 'border-gray-300' : (appTheme === 'peper' ? 'border-[#D1C7B4]' : 'border-[#323238]/50'))}`}>
@@ -2573,6 +3525,30 @@ export default function App() {
                       }`} />
                     </button>
                   </div>
+
+                  {isAutoFormation && (
+                    <div className="pt-1 pb-1.5 space-y-1">
+                      <div className="flex justify-between items-center mb-1">
+                        <label className="text-[9px] font-bold text-gray-500 uppercase">{t('Format Interval')}</label>
+                        <span className={`text-[9px] font-mono font-bold ${highlightClasses.text} ${appTheme === 'mocha' ? 'bg-[#EDE4D3] border-[#7C6856]' : (appTheme === 'peper' || appTheme === 'light' ? 'bg-white border-gray-300' : 'bg-[#1a1a1e] border-[#323238]')} border px-1.5 py-0.5 leading-none transition-colors`}>
+                          {autoFormationInterval.toFixed(1)}s
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0.5"
+                        max="30"
+                        step="0.5"
+                        value={autoFormationInterval}
+                        onChange={(e) => setAutoFormationInterval(parseFloat(e.target.value))}
+                        className={`w-full h-1 appearance-none cursor-pointer ${
+                          appTheme === 'mocha'
+                            ? 'bg-[#A3917F] accent-[#C48A58]'
+                            : (appTheme === 'light' ? 'bg-gray-300 accent-[#555555]' : `${appTheme === 'black' ? 'bg-[#4A4A52]' : 'bg-[#2A2A30]'} ${highlightClasses.accent}`)
+                        }`}
+                      />
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -2741,6 +3717,30 @@ export default function App() {
   };
 
   const renderPoseLibraryCard = () => {
+    const editingDefaultPreset = editingPoseId
+      ? INITIAL_POSES.find(p => p.id === editingPoseId) || null
+      : null;
+
+    const editorParts: { id: keyof PoseAngles; name: string; axis: 0 | 1 | 2 }[] = [
+      { id: 'torso', name: 'Body Tilt', axis: 0 },
+      { id: 'torso', name: 'Body Twist', axis: 1 },
+      { id: 'torso', name: 'Body Side', axis: 2 },
+      { id: 'head', name: 'Head Pitch', axis: 0 },
+      { id: 'head', name: 'Head Turn', axis: 1 },
+      { id: 'arm_l_upper', name: 'L-Arm Upper', axis: 0 },
+      { id: 'arm_l_lower', name: 'L-Elbow', axis: 0 },
+      { id: 'arm_l_upper', name: 'L-Arm Spread', axis: 2 },
+      { id: 'arm_r_upper', name: 'R-Arm Upper', axis: 0 },
+      { id: 'arm_r_lower', name: 'R-Elbow', axis: 0 },
+      { id: 'arm_r_upper', name: 'R-Arm Spread', axis: 2 },
+      { id: 'leg_l_upper', name: 'L-Leg Upper', axis: 0 },
+      { id: 'leg_l_lower', name: 'L-Knee', axis: 0 },
+      { id: 'leg_l_upper', name: 'L-Leg Spread', axis: 2 },
+      { id: 'leg_r_upper', name: 'R-Leg Upper', axis: 0 },
+      { id: 'leg_r_lower', name: 'R-Knee', axis: 0 },
+      { id: 'leg_r_upper', name: 'R-Leg Spread', axis: 2 },
+    ];
+
     return renderSectionCard(
       'visual',
       'pose-library',
@@ -2758,93 +3758,185 @@ export default function App() {
       (
         <>
           {!isEditing ? (
-            <div className="grid grid-cols-2 gap-2 text-xs text-gray-300 max-h-[220px] overflow-y-auto no-scrollbar pr-1">
-              {poses.map((pose, idx) => {
-                const isActive = poseId === pose.id && !isAutoCycle;
-                const isCustom = pose.id.startsWith('custom-');
-                return (
-                  <div
-                    key={pose.id}
-                    onClick={() => handlePoseChange(pose.id)}
-                    className={`text-left p-2 border transition-all flex flex-col justify-between h-[45px] relative overflow-hidden group cursor-pointer ${
-                      isActive 
-                       ? (appTheme === 'light'
-                           ? 'bg-[#555555] border-[#555555] !text-white force-white-text shadow-md z-10'
-                           : 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-lg z-10') 
-                       : (appTheme === 'light'
-                           ? 'bg-[#E5E7EB] border-gray-300 hover:border-gray-400 text-gray-700'
-                           : 'bg-[#2A2A30] border-[#323238] hover:border-gray-500 text-gray-400')
+            <div className="space-y-2">
+              <div className={`flex items-center justify-between h-[28px] px-2.5 border text-[9px] font-mono uppercase tracking-wider ${
+                appTheme === 'mocha'
+                  ? 'bg-[#EDE4D3] border-[#7C6856]/40 text-[#594A3D]'
+                  : (appTheme === 'light'
+                      ? 'bg-gray-100 border-gray-300 text-gray-600'
+                      : 'bg-black/20 border-[#323238] text-gray-400')
+              }`}>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold opacity-75">{t('Loop Target')}:</span>
+                  {cyclePoseIds.filter(id => poses.some(p => p.id === id)).length === 0 ? (
+                    <span className="font-bold">{t('ALL')}</span>
+                  ) : (
+                    <span className={`font-bold ${highlightClasses.text}`}>
+                      {cyclePoseIds.filter(id => poses.some(p => p.id === id)).length} {t('SELECTED')}
+                    </span>
+                  )}
+                </div>
+                {cyclePoseIds.filter(id => poses.some(p => p.id === id)).length > 0 && (
+                  <button
+                    onClick={() => setCyclePoseIds([])}
+                    className={`h-[18px] px-1.5 text-[8px] font-bold border leading-none flex items-center justify-center transition-colors cursor-pointer ${
+                      appTheme === 'mocha'
+                        ? 'border-[#7C6856] text-[#382B20] hover:bg-[#DFD4C0]'
+                        : (appTheme === 'light'
+                            ? 'border-gray-400 text-gray-700 hover:bg-gray-200'
+                            : 'border-white/20 text-gray-300 hover:bg-white/10')
                     }`}
                   >
-                    <div className="flex justify-between items-start w-full relative z-10">
-                      <span className={`font-bold text-[9px] truncate uppercase tracking-tighter leading-tight max-w-[70%] ${
+                    {t('CLEAR')}
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs text-gray-300 max-h-[248px] overflow-y-auto no-scrollbar pr-1">
+                {poses.map((pose, idx) => {
+                  const isActive = poseId === pose.id && !isAutoCycle;
+                  const isCustom = pose.id.startsWith('custom-');
+                  const isModifiedPreset = !isCustom && isPresetModified(pose);
+                  const isInCyclePool = cyclePoseIds.includes(pose.id);
+                  return (
+                    <div
+                      key={pose.id}
+                      onClick={() => handlePoseChange(pose.id)}
+                      className={`text-left px-2.5 py-2 border transition-all flex flex-col justify-between h-[54px] relative overflow-hidden group cursor-pointer ${
                         isActive 
-                          ? '!text-white force-white-text' 
-                          : (appTheme === 'red' ? 'text-white' : (appTheme === 'light' ? 'text-gray-800' : 'text-gray-500'))
-                      }`}>{pose.name}</span>
-                      {isCustom && (
-                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                         ? (appTheme === 'light'
+                             ? 'bg-[#555555] border-[#555555] !text-white force-white-text shadow-md z-10'
+                             : 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-lg z-10') 
+                         : (appTheme === 'light'
+                             ? 'bg-[#E5E7EB] border-gray-300 hover:border-gray-400 text-gray-700'
+                             : 'bg-[#2A2A30] border-[#323238] hover:border-gray-500 text-gray-400')
+                      }`}
+                    >
+                      {isInCyclePool && !isActive && (
+                        <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-[var(--accent)] pointer-events-none" />
+                      )}
+                      <div className="flex justify-between items-start w-full relative z-10">
+                        <span className={`font-bold text-[9px] truncate uppercase tracking-tighter leading-tight max-w-[58%] ${
+                          isActive 
+                            ? '!text-white force-white-text' 
+                            : (appTheme === 'red' ? 'text-white' : (appTheme === 'light' ? 'text-gray-800' : 'text-gray-500'))
+                        }`}>{pose.name}</span>
+                        <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button
+                            onClick={(e) => duplicatePose(pose, e)}
+                            className="p-0.5 hover:bg-white/20 cursor-pointer"
+                            title={t('Duplicate Pose')}
+                          >
+                            <Copy className="w-2.5 h-2.5" />
+                          </button>
+                          {isModifiedPreset && (
+                            <button
+                              onClick={(e) => resetPresetToDefault(pose.id, e)}
+                              className="p-0.5 hover:bg-white/20 cursor-pointer"
+                              title={t('Reset to Default')}
+                            >
+                              <RefreshCw className="w-2.5 h-2.5" />
+                            </button>
+                          )}
                           <button 
                             onClick={(e) => { e.stopPropagation(); startEditing(pose); }}
-                            className="p-1 hover:bg-white/20 cursor-pointer"
+                            className="p-0.5 hover:bg-white/20 cursor-pointer"
+                            title={t('Edit Pose')}
                           >
                             <Edit3 className="w-2.5 h-2.5" />
                           </button>
-                          <button 
-                            onClick={(e) => deletePose(pose.id, e)} 
-                            className="p-1 hover:bg-red-500/50 cursor-pointer text-white"
-                          >
-                            <Trash2 className="w-2.5 h-2.5" />
-                          </button>
+                          {isCustom && (
+                            <button 
+                              onClick={(e) => deletePose(pose.id, e)} 
+                              className="p-0.5 hover:bg-red-500/50 cursor-pointer text-white"
+                              title={t('Delete')}
+                            >
+                              <Trash2 className="w-2.5 h-2.5" />
+                            </button>
+                          )}
                         </div>
+                      </div>
+                      <div className="flex items-center justify-between pt-1.5 relative z-10">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => toggleCyclePoseId(pose.id, e)}
+                            title={t('Toggle Loop Target')}
+                            className={`w-3.5 h-3.5 border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                              isInCyclePool
+                                ? (isActive
+                                    ? 'bg-white border-white text-[#222222]'
+                                    : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`)
+                                : (isActive
+                                    ? 'border-white/50 hover:border-white bg-transparent'
+                                    : (appTheme === 'light'
+                                        ? 'border-gray-400 hover:border-gray-700 bg-white/60'
+                                        : 'border-gray-500/60 hover:border-gray-300 bg-black/20'))
+                            }`}
+                          >
+                            {isInCyclePool && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          </button>
+                          <span className={`text-[10px] font-mono leading-none ${
+                            isActive 
+                              ? '!text-white/85 force-white-text' 
+                              : (appTheme === 'light' ? 'text-gray-600' : 'text-[#878e9b]')
+                          }`}>
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                        </div>
+                        {isModifiedPreset && (
+                          <span
+                            className={`text-[7px] font-mono uppercase tracking-wider px-1 border leading-tight ${
+                              isActive
+                                ? 'border-white/50 text-white/90'
+                                : 'border-amber-500/40 text-amber-500/90'
+                            }`}
+                            title={t('Modified')}
+                          >
+                            MOD
+                          </span>
+                        )}
+                      </div>
+                      {isActive && (
+                        <div className="absolute top-0 right-0 w-8 h-8 bg-white/10 -3xl -mr-2 -mt-2 pointer-events-none" />
+                      )}
+                      {!isActive && poseId === pose.id && isAutoCycle && (
+                        <div className="absolute inset-0 border border-[var(--accent)]/50 pointer-events-none" />
                       )}
                     </div>
-                    <span className={`text-[10px] font-mono mt-1 ${
-                      isActive 
-                        ? '!text-white/85 force-white-text' 
-                        : (appTheme === 'light' ? 'text-gray-600' : 'text-[#878e9b]')
-                    }`}>
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    {isActive && (
-                      <div className="absolute top-0 right-0 w-8 h-8 bg-white/10 -3xl -mr-2 -mt-2" />
-                    )}
-                    {!isActive && poseId === pose.id && isAutoCycle && (
-                      <div className="absolute inset-0 border border-[var(--accent)]/50 pointer-events-none" />
-                    )}
-                  </div>
-                );
-              })}
-              <button
-                onClick={(e) => { e.stopPropagation(); startEditing(); }}
-                className={`flex items-center justify-center gap-1.5 h-[45px] text-[10px] font-bold uppercase tracking-widest border border-dashed transition-colors ${appTheme === 'light' ? 'border-gray-400 text-gray-500 hover:border-[var(--accent)] hover:text-[var(--accent)] bg-white/50' : 'border-[#323238] text-gray-500 hover:border-[var(--accent)] hover:text-[var(--accent)] bg-[#1E1E22] hover:bg-[var(--accent)]/5'}`}
-              >
-                <Plus className="w-3.5 h-3.5" /> {t('New Set')}
-              </button>
+                  );
+                })}
+                <button
+                  onClick={(e) => { e.stopPropagation(); startEditing(); }}
+                  className={`flex items-center justify-center gap-1.5 h-[54px] text-[10px] font-bold uppercase tracking-widest border border-dashed transition-colors ${appTheme === 'light' ? 'border-gray-400 text-gray-500 hover:border-[var(--accent)] hover:text-[var(--accent)] bg-white/50' : 'border-[#323238] text-gray-500 hover:border-[var(--accent)] hover:text-[var(--accent)] bg-[#1E1E22] hover:bg-[var(--accent)]/5'}`}
+                >
+                  <Plus className="w-3.5 h-3.5" /> {t('New Set')}
+                </button>
+              </div>
             </div>
           ) : (
             <div className="p-3 bg-[var(--accent)]/10 border border-[#323238]">
               <div className="flex justify-between items-center mb-3">
                 <label className="text-[10px] uppercase tracking-wider text-[var(--accent)] font-bold flex items-center gap-2">
-                  <SlidersHorizontal className="w-3 h-3" /> {editingPoseId ? 'Edit Pose' : 'New Pose'}
+                  <SlidersHorizontal className="w-3 h-3" /> {editingPoseId ? t('Edit Pose') : t('New Pose')}
                 </label>
                 <div className="flex gap-2">
-                  <button onClick={() => setIsEditing(false)} className="text-[10px] text-gray-400 hover:text-white">Cancel</button>
-                  <button onClick={saveCustomPose} className={`text-[10px] ${appTheme === 'red' ? 'text-[#E04545]' : 'text-emerald-400'} font-bold flex items-center gap-1`}>
-                    <Save className="w-3 h-3" /> SAVE
+                  <button onClick={() => setIsEditing(false)} className="text-[10px] text-gray-400 hover:text-white cursor-pointer">{t('Cancel')}</button>
+                  <button onClick={saveCustomPose} className={`text-[10px] ${appTheme === 'red' ? 'text-[#E04545]' : 'text-emerald-400'} font-bold flex items-center gap-1 cursor-pointer`}>
+                    <Save className="w-3 h-3" /> {t('SAVE')}
                   </button>
                 </div>
               </div>
 
-              <div className="space-y-3 mb-3">
+              <div className="space-y-2.5 mb-3">
                 <div>
-                  <label className="text-[9px] text-gray-500 uppercase block font-bold mb-1">Pose Name</label>
+                  <label className="text-[9px] text-gray-500 uppercase block font-bold mb-1">{t('Pose Name')}</label>
                   <input 
                     type="text" 
                     value={editPoseName} 
                     onChange={(e) => setEditPoseName(e.target.value)} 
                     className="w-full bg-[#121214] border border-[#323238] p-1.5 text-xs text-white uppercase font-bold outline-none focus:border-[var(--accent)]"
-                    placeholder="Enter pose name..."
+                    placeholder={t('Enter pose name...')}
                   />
                 </div>
 
@@ -2855,73 +3947,97 @@ export default function App() {
                   </div>
                   <button 
                     onClick={() => setIsSymmetric(!isSymmetric)}
-                    className={`w-8 h-4 transition-colors relative ${appTheme === 'red' ? 'border border-[#9E3737]' : ''} ${isSymmetric ? 'bg-[var(--accent)]' : 'bg-gray-600'}`}
+                    className={`w-8 h-4 transition-colors relative cursor-pointer ${appTheme === 'red' ? 'border border-[#9E3737]' : ''} ${isSymmetric ? 'bg-[var(--accent)]' : 'bg-gray-600'}`}
                   >
                     <div className={`absolute top-0.5 w-3 h-3 bg-white transition-all ${isSymmetric ? 'right-0.5' : 'left-0.5'}`} />
                   </button>
                 </div>
 
-                <button
-                  onClick={() => {
-                    setEditPose({
-                      head: [0, 0, 0],
-                      torso: [0, 0, 0],
-                      arm_l_upper: [0, 0, 0],
-                      arm_l_lower: [0, 0, 0],
-                      arm_r_upper: [0, 0, 0],
-                      arm_r_lower: [0, 0, 0],
-                      leg_l_upper: [0, 0, 0],
-                      leg_l_lower: [0, 0, 0],
-                      leg_r_upper: [0, 0, 0],
-                      leg_r_lower: [0, 0, 0],
-                    });
-                  }}
-                  className="w-full py-1.5 bg-[#2A2A30] hover:bg-[#323238] border border-[#323238] text-[10px] font-bold text-gray-400 hover:text-white transition-colors uppercase tracking-wider"
-                >
-                  All Reset
-                </button>
+                <div className="flex items-center justify-between p-2 bg-black/20 border border-[#323238]">
+                  <div className="flex items-center gap-2">
+                    {isJointLimitEnabled ? (
+                      <Lock className="w-3 h-3 text-[var(--accent)]" />
+                    ) : (
+                      <Unlock className="w-3 h-3 text-gray-500" />
+                    )}
+                    <span className="text-[10px] uppercase font-bold text-gray-400">{t('Joint Limit')}</span>
+                  </div>
+                  <button 
+                    onClick={() => setIsJointLimitEnabled(!isJointLimitEnabled)}
+                    className={`w-8 h-4 transition-colors relative cursor-pointer ${appTheme === 'red' ? 'border border-[#9E3737]' : ''} ${isJointLimitEnabled ? 'bg-[var(--accent)]' : 'bg-gray-600'}`}
+                  >
+                    <div className={`absolute top-0.5 w-3 h-3 bg-white transition-all ${isJointLimitEnabled ? 'right-0.5' : 'left-0.5'}`} />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    onClick={() => setEditPose(prev => mirrorPoseAngles(prev))}
+                    className="w-full py-1.5 bg-[#2A2A30] hover:bg-[#323238] border border-[#323238] text-[10px] font-bold text-gray-300 hover:text-white transition-colors uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer"
+                    title={t('Flip L/R')}
+                  >
+                    <FlipHorizontal2 className="w-2.5 h-2.5" />
+                    {t('Flip L/R')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setEditPose({
+                        head: [0, 0, 0],
+                        torso: [0, 0, 0],
+                        arm_l_upper: [0, 0, 0],
+                        arm_l_lower: [0, 0, 0],
+                        arm_r_upper: [0, 0, 0],
+                        arm_r_lower: [0, 0, 0],
+                        leg_l_upper: [0, 0, 0],
+                        leg_l_lower: [0, 0, 0],
+                        leg_r_upper: [0, 0, 0],
+                        leg_r_lower: [0, 0, 0],
+                      });
+                    }}
+                    className="w-full py-1.5 bg-[#2A2A30] hover:bg-[#323238] border border-[#323238] text-[10px] font-bold text-gray-400 hover:text-white transition-colors uppercase tracking-wider cursor-pointer"
+                  >
+                    {t('All Reset')}
+                  </button>
+                  {editingDefaultPreset && (
+                    <button
+                      onClick={() => resetPresetToDefault(editingDefaultPreset.id)}
+                      className="col-span-2 w-full py-1.5 bg-[#2A2A30] hover:bg-[#323238] border border-[#323238] text-[10px] font-bold text-gray-300 hover:text-white transition-colors uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer"
+                      title={t('Reset to Default')}
+                    >
+                      <RefreshCw className="w-2.5 h-2.5" />
+                      {t('Reset Default')}
+                    </button>
+                  )}
+                </div>
               </div>
               
               <div className="space-y-3 max-h-[220px] overflow-y-auto no-scrollbar pr-1">
-                {[
-                  { id: 'torso', name: 'Body Tilt', axis: 0 },
-                  { id: 'torso', name: 'Body Twist', axis: 1 },
-                  { id: 'head', name: 'Head Turn', axis: 0 },
-                  { id: 'arm_l_upper', name: 'L-Arm Upper', axis: 0 },
-                  { id: 'arm_l_lower', name: 'L-Elbow', axis: 0 },
-                  { id: 'arm_l_upper', name: 'L-Arm Spread', axis: 2 },
-                  { id: 'arm_r_upper', name: 'R-Arm Upper', axis: 0 },
-                  { id: 'arm_r_lower', name: 'R-Elbow', axis: 0 },
-                  { id: 'arm_r_upper', name: 'R-Arm Spread', axis: 2 },
-                  { id: 'leg_l_upper', name: 'L-Leg Upper', axis: 0 },
-                  { id: 'leg_l_lower', name: 'L-Knee', axis: 0 },
-                  { id: 'leg_l_upper', name: 'L-Leg Spread', axis: 2 },
-                  { id: 'leg_r_upper', name: 'R-Leg Upper', axis: 0 },
-                  { id: 'leg_r_lower', name: 'R-Knee', axis: 0 },
-                  { id: 'leg_r_upper', name: 'R-Leg Spread', axis: 2 }
-                ].map((part: any, pIdx) => {
-                  const rawVal = editPose[part.id as keyof PoseAngles]?.[part.axis] || 0;
+                {editorParts.map((part, pIdx) => {
+                  const rawVal = editPose[part.id]?.[part.axis] || 0;
                   const degVal = Math.round(rawVal * 180 / Math.PI);
+                  const [minVal, maxVal] = isJointLimitEnabled
+                    ? HUMAN_JOINT_LIMITS[part.id][part.axis]
+                    : [-3.14, 3.14];
                   return (
                     <div key={`${part.id}-${part.axis}-${pIdx}`}>
                       <div className="flex justify-between items-center mb-1">
                         <div className="flex items-center gap-2">
-                          <label className="text-[9px] text-gray-500 uppercase block font-bold">{part.name}</label>
+                          <label className="text-[9px] text-gray-500 uppercase block font-bold">{t(part.name)}</label>
                           <span className={`text-[9px] font-mono font-bold px-1 ${degVal === 0 ? 'text-gray-500 bg-gray-500/10' : 'text-[var(--accent)] bg-[var(--accent)]/10'}`}>
                             {degVal > 0 ? '+' : ''}{degVal}°
                           </span>
                         </div>
                         <button 
-                          onClick={() => updateEditPart(part.id as any, part.axis, 0)}
-                          className="text-[8px] text-gray-500 hover:text-[var(--accent)] transition-colors font-bold uppercase"
+                          onClick={() => updateEditPart(part.id, part.axis, 0)}
+                          className="text-[8px] text-gray-500 hover:text-[var(--accent)] transition-colors font-bold uppercase cursor-pointer"
                         >
-                          Reset
+                          {t('Reset')}
                         </button>
                       </div>
                       <input 
-                        type="range" min="-3.14" max="3.14" step="0.1" 
-                        value={rawVal}
-                        onChange={(e) => updateEditPart(part.id as any, part.axis, parseFloat(e.target.value))}
+                        type="range" min={minVal} max={maxVal} step="0.05"
+                        value={isJointLimitEnabled ? Math.max(minVal, Math.min(maxVal, rawVal)) : rawVal}
+                        onChange={(e) => updateEditPart(part.id, part.axis, parseFloat(e.target.value))}
                         className="w-full h-1 bg-[#2A2A30] appearance-none cursor-pointer accent-[var(--accent)]"
                       />
                     </div>
@@ -3973,7 +5089,6 @@ export default function App() {
                   <input 
                     type="file" 
                     ref={bgmFolderInputRef}
-                    // @ts-expect-error webkitdirectory is standard in browser engines
                     webkitdirectory=""
                     directory=""
                     onChange={handleFolderUpload} 
@@ -4406,6 +5521,51 @@ export default function App() {
                   : (appTheme === 'mocha' ? 'text-[#EDE4D3] group-hover:text-white' : 'text-gray-400')
               }`}>{t('Display')}</span>
             </button>
+
+            <div className={`h-5 w-px ${appTheme === 'mocha' ? 'bg-[#524032]' : 'bg-[#323238]'}`} />
+
+            {/* Character Model Toggle (BLOCK | HUMAN) */}
+            <div
+              className={`flex border overflow-hidden h-7 ${
+                appTheme === 'mocha'
+                  ? 'border-[#524032] bg-[#1F1813]'
+                  : 'border-[#323238] bg-[#1E1E22]'
+              }`}
+              title={t('Character Model')}
+            >
+              <button
+                type="button"
+                onClick={() => handleCharacterModelChange('block')}
+                className={`px-2.5 h-full text-[10px] font-mono uppercase font-bold tracking-wider transition-colors cursor-pointer ${
+                  characterModel === 'block'
+                    ? (appTheme === 'mocha'
+                        ? 'bg-[#EDE4D3] text-[#1F1813]'
+                        : (appTheme === 'light' ? 'bg-gray-600 text-[#ffffff]' : 'bg-gray-600 text-white'))
+                    : (appTheme === 'mocha'
+                        ? 'text-[#A59281] hover:text-[#EDE4D3] hover:bg-[#362A21]'
+                        : 'text-gray-400 hover:text-white hover:bg-[#323238]')
+                }`}
+                title={t('Block Model')}
+              >
+                BLOCK
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCharacterModelChange('human')}
+                className={`px-2.5 h-full text-[10px] font-mono uppercase font-bold tracking-wider transition-colors cursor-pointer ${
+                  characterModel === 'human'
+                    ? (appTheme === 'mocha'
+                        ? 'bg-[#EDE4D3] text-[#1F1813]'
+                        : (appTheme === 'light' ? 'bg-gray-600 text-[#ffffff]' : 'bg-gray-600 text-white'))
+                    : (appTheme === 'mocha'
+                        ? 'text-[#A59281] hover:text-[#EDE4D3] hover:bg-[#362A21]'
+                        : 'text-gray-400 hover:text-white hover:bg-[#323238]')
+                }`}
+                title={t('Human Model')}
+              >
+                HUMAN
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center gap-3">
@@ -5059,15 +6219,52 @@ export default function App() {
             <pointLight position={[5, 2, 5]} intensity={currentTheme.id === 'light-gray' ? 1.0 : 0.5} color="#ffa0a0" />
             
             <group>
-              {people.map((person, i) => (
-                <BlockPerson 
-                  key={person.id} 
-                  position={person.position} 
-                  pose={currentPose} 
-                  color={characterColor}
-                  scale={personScale}
-                />
-              ))}
+              {people.map((person) => {
+                const [px, , pz] = person.position;
+                let baseY = 0;
+                if (px * px + pz * pz > 1e-6) {
+                  if (modelFacingMode === 'orbit') {
+                    baseY = autoCameraReverse ? Math.atan2(-pz, px) : Math.atan2(pz, -px);
+                  } else if (modelFacingMode === 'outward') {
+                    baseY = Math.atan2(px, pz);
+                  } else if (modelFacingMode === 'inward') {
+                    baseY = Math.atan2(-px, -pz);
+                  }
+                }
+                const rotationY = baseY + (modelFacingAngle * Math.PI) / 180;
+
+                return characterModel === 'human' ? (
+                  <HumanPerson
+                    key={person.id}
+                    position={person.position}
+                    rotationY={rotationY}
+                    pose={currentPose}
+                    color={characterColor}
+                    scale={personScale}
+                    jointLimit={isJointLimitEnabled}
+                    motionSync={motionSync}
+                    motionSharpness={motionSharpness}
+                    cycleSpeed={cycleSpeed}
+                    isAutoCycle={isAutoCycle}
+                    isEditing={isEditing}
+                  />
+                ) : (
+                  <BlockPerson 
+                    key={person.id} 
+                    position={person.position} 
+                    rotationY={rotationY}
+                    pose={currentPose} 
+                    color={characterColor}
+                    scale={personScale}
+                    jointLimit={isJointLimitEnabled}
+                    motionSync={motionSync}
+                    motionSharpness={motionSharpness}
+                    cycleSpeed={cycleSpeed}
+                    isAutoCycle={isAutoCycle}
+                    isEditing={isEditing}
+                  />
+                );
+              })}
             </group>
 
             

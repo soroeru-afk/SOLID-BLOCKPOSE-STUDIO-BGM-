@@ -23,6 +23,35 @@ export type ThemeId = 'studio' | 'dark' | 'neon' | 'monolith' | 'red' | 'brown' 
 
 export type AppTheme = 'peper' | 'colors' | 'black' | 'light' | 'red' | 'mocha';
 
+export type CharacterModelType = 'block' | 'human';
+
+export type MotionMode = 'auto' | 'soft' | 'sharp';
+
+export type ModelFacingMode = 'front' | 'orbit' | 'outward' | 'inward';
+
+export interface MotionPreset {
+  id: string;
+  name: string;
+  isDefault?: boolean;
+  poseId: string;
+  cyclePoseIds: string[];
+  isAutoCycle: boolean;
+  cycleSpeed: number;
+  motionSync: boolean;
+  motionSharpness: number;
+  isMirrorAlternate: boolean;
+  isRandomCycle: boolean;
+  isJointLimitEnabled: boolean;
+  formationType: 'square' | 'circle' | 'triangle' | 'cross' | 'ring' | 'spiral';
+  formationLevel: number;
+  formationSpacing: number;
+  modelFacingMode: ModelFacingMode;
+  modelFacingAngle: number;
+  isSlowRotate: boolean;
+  rotateSpeed: number;
+  autoCameraReverse: boolean;
+}
+
 export interface ThemeConfig {
   id: ThemeId;
   name: string;

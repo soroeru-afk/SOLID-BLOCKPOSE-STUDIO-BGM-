@@ -1435,6 +1435,7 @@ export default function App() {
       'RING RUN': 'リング疾走',
       'SQUAT LOOP': '屈伸ループ',
       'SLOW SHOWCASE': 'ゆったり鑑賞',
+      'GROUP EXERCISE': '集団体操',
       'Flip L/R': '左右反転',
       'Duplicate Pose': 'ポーズを複製',
       'Loop Target': 'リピート対象',
@@ -4076,7 +4077,7 @@ export default function App() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setModelFacingMode('spin')}
+                  onClick={() => setModelFacingMode(prev => (prev === 'spin' ? 'front' : 'spin'))}
                   className={`w-full py-1 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
                     modelFacingMode === 'spin'
                       ? (appTheme === 'light'

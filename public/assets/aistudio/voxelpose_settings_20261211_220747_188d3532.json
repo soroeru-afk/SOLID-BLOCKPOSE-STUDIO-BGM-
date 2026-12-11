@@ -1,0 +1,734 @@
+{
+  "poses": [
+    {
+      "id": "standing",
+      "name": "Standing",
+      "angles": {
+        "head": [
+          0,
+          0,
+          0
+        ],
+        "torso": [
+          0,
+          0,
+          0
+        ],
+        "arm_l_upper": [
+          0,
+          0,
+          0.14
+        ],
+        "arm_l_lower": [
+          -0.12,
+          0,
+          0
+        ],
+        "arm_r_upper": [
+          0,
+          0,
+          -0.14
+        ],
+        "arm_r_lower": [
+          -0.12,
+          0,
+          0
+        ],
+        "leg_l_upper": [
+          0,
+          0,
+          0.06
+        ],
+        "leg_l_lower": [
+          0,
+          0,
+          0
+        ],
+        "leg_r_upper": [
+          0,
+          0,
+          -0.06
+        ],
+        "leg_r_lower": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "running",
+      "name": "Running",
+      "angles": {
+        "head": [
+          -0.12,
+          0,
+          0
+        ],
+        "torso": [
+          0.28,
+          0.18,
+          0
+        ],
+        "arm_l_upper": [
+          -0.85,
+          0,
+          0.12
+        ],
+        "arm_l_lower": [
+          -1.45,
+          0,
+          0
+        ],
+        "arm_r_upper": [
+          0.65,
+          0,
+          -0.12
+        ],
+        "arm_r_lower": [
+          -1.25,
+          0,
+          0
+        ],
+        "leg_l_upper": [
+          0.75,
+          0,
+          0.04
+        ],
+        "leg_l_lower": [
+          1.15,
+          0,
+          0
+        ],
+        "leg_r_upper": [
+          -1.55,
+          0,
+          -0.04
+        ],
+        "leg_r_lower": [
+          0.85,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sitting",
+      "name": "Sitting",
+      "angles": {
+        "head": [
+          0.05,
+          0,
+          0
+        ],
+        "torso": [
+          0.75,
+          0,
+          0
+        ],
+        "arm_l_upper": [
+          -0.35,
+          0,
+          0.16
+        ],
+        "arm_l_lower": [
+          -0.95,
+          0,
+          0
+        ],
+        "arm_r_upper": [
+          -0.35,
+          0,
+          -0.16
+        ],
+        "arm_r_lower": [
+          -0.95,
+          0,
+          0
+        ],
+        "leg_l_upper": [
+          -1.52,
+          0.16,
+          0.04
+        ],
+        "leg_l_lower": [
+          1.52,
+          0,
+          0
+        ],
+        "leg_r_upper": [
+          -1.52,
+          -0.16,
+          -0.04
+        ],
+        "leg_r_lower": [
+          1.52,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "hero",
+      "name": "Hero",
+      "angles": {
+        "head": [
+          -0.15,
+          0.35,
+          0
+        ],
+        "torso": [
+          -0.08,
+          0.22,
+          0
+        ],
+        "arm_l_upper": [
+          -0.25,
+          0,
+          1.35
+        ],
+        "arm_l_lower": [
+          -0.65,
+          0,
+          0
+        ],
+        "arm_r_upper": [
+          0.22,
+          0,
+          -0.35
+        ],
+        "arm_r_lower": [
+          -0.45,
+          0,
+          0
+        ],
+        "leg_l_upper": [
+          -0.18,
+          0.12,
+          0.32
+        ],
+        "leg_l_lower": [
+          0.22,
+          0,
+          0
+        ],
+        "leg_r_upper": [
+          0.28,
+          -0.1,
+          -0.22
+        ],
+        "leg_r_lower": [
+          0.15,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "yoga",
+      "name": "Yoga",
+      "angles": {
+        "head": [
+          -0.1,
+          0,
+          0
+        ],
+        "torso": [
+          0,
+          0,
+          0
+        ],
+        "arm_l_upper": [
+          0,
+          0,
+          2.75
+        ],
+        "arm_l_lower": [
+          -0.25,
+          0,
+          0
+        ],
+        "arm_r_upper": [
+          0,
+          0,
+          -2.75
+        ],
+        "arm_r_lower": [
+          -0.25,
+          0,
+          0
+        ],
+        "leg_l_upper": [
+          -0.65,
+          0.65,
+          0.25
+        ],
+        "leg_l_lower": [
+          1.65,
+          0,
+          0
+        ],
+        "leg_r_upper": [
+          0,
+          0,
+          -0.05
+        ],
+        "leg_r_lower": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "disco",
+      "name": "Disco",
+      "angles": {
+        "head": [
+          -0.08,
+          0.4,
+          0
+        ],
+        "torso": [
+          0,
+          0.15,
+          -0.22
+        ],
+        "arm_l_upper": [
+          -0.2,
+          0,
+          2.45
+        ],
+        "arm_l_lower": [
+          -0.1,
+          0,
+          0
+        ],
+        "arm_r_upper": [
+          0.15,
+          0,
+          -0.55
+        ],
+        "arm_r_lower": [
+          -1.4,
+          0,
+          0
+        ],
+        "leg_l_upper": [
+          -0.15,
+          0.15,
+          0.38
+        ],
+        "leg_l_lower": [
+          0.25,
+          0,
+          0
+        ],
+        "leg_r_upper": [
+          0.1,
+          -0.1,
+          -0.22
+        ],
+        "leg_r_lower": [
+          0.1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "custom-1783141187977",
+      "name": "Custom 1",
+      "angles": {
+        "head": [
+          -1.64,
+          0,
+          0
+        ],
+        "torso": [
+          1.66,
+          0,
+          0
+        ],
+        "arm_l_upper": [
+          -3.14,
+          0,
+          0.26
+        ],
+        "arm_l_lower": [
+          0,
+          0,
+          0
+        ],
+        "arm_r_upper": [
+          -3.14,
+          0,
+          -0.54
+        ],
+        "arm_r_lower": [
+          0,
+          0,
+          0
+        ],
+        "leg_l_upper": [
+          1.26,
+          0,
+          0.46
+        ],
+        "leg_l_lower": [
+          0.86,
+          0,
+          0
+        ],
+        "leg_r_upper": [
+          -0.14,
+          0,
+          0
+        ],
+        "leg_r_lower": [
+          1.06,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "custom-1783142337792",
+      "name": "Custom 2",
+      "angles": {
+        "head": [
+          0,
+          0,
+          0
+        ],
+        "torso": [
+          0,
+          0,
+          0
+        ],
+        "arm_l_upper": [
+          -1.64,
+          0,
+          0
+        ],
+        "arm_l_lower": [
+          0.06,
+          0,
+          0
+        ],
+        "arm_r_upper": [
+          -1.64,
+          0,
+          1.66
+        ],
+        "arm_r_lower": [
+          -1.54,
+          0,
+          0
+        ],
+        "leg_l_upper": [
+          0,
+          0,
+          0
+        ],
+        "leg_l_lower": [
+          0,
+          0,
+          0
+        ],
+        "leg_r_upper": [
+          0,
+          0,
+          0
+        ],
+        "leg_r_lower": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "custom-1796990911663",
+      "name": "Custom 3",
+      "angles": {
+        "head": [
+          -0.6,
+          1,
+          0
+        ],
+        "torso": [
+          0.3,
+          0.7,
+          0.6
+        ],
+        "arm_l_upper": [
+          -1.95,
+          0,
+          0.9
+        ],
+        "arm_l_lower": [
+          -1.2,
+          0,
+          0
+        ],
+        "arm_r_upper": [
+          -0.95,
+          0,
+          -1.4
+        ],
+        "arm_r_lower": [
+          -2.35,
+          0,
+          0
+        ],
+        "leg_l_upper": [
+          -1.75,
+          0,
+          0.65
+        ],
+        "leg_l_lower": [
+          0.7,
+          0,
+          0
+        ],
+        "leg_r_upper": [
+          0.1,
+          0,
+          0
+        ],
+        "leg_r_lower": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "poseId": "custom-1796990911663",
+  "themeId": "studio",
+  "formationLevel": 5,
+  "formationType": "ring",
+  "formationSpacing": 1,
+  "personScale": 0.5,
+  "personElevation": 0,
+  "characterModel": "block",
+  "isAutoCycle": true,
+  "isRandomCycle": true,
+  "motionSync": true,
+  "motionSharpness": 15,
+  "isJointLimitEnabled": true,
+  "isMirrorAlternate": false,
+  "cyclePoseIds": [],
+  "cycleFilterMode": "include",
+  "isSlowRotate": true,
+  "rotateSpeed": 1.2,
+  "cycleSpeed": 600,
+  "customBgColor": "#F4F4F6",
+  "soundType": "ping",
+  "sfxVolume": 0.82,
+  "bgmVolume": 0.97,
+  "isSfxMuted": true,
+  "isAutoCamera": true,
+  "isAutoFormation": true,
+  "autoFormationInterval": 5,
+  "modelFacingMode": "spin",
+  "modelSpinSpeed": 3.8,
+  "isRandomFormation": true,
+  "autoCameraSpeed": 1.3,
+  "autoCameraMinHeight": -1,
+  "autoCameraMaxHeight": 9,
+  "autoCameraMinDistance": 13,
+  "autoCameraMaxDistance": 5,
+  "autoCameraReverse": false,
+  "accentColor": "#80858C",
+  "characterColor": "#52525B",
+  "savedCustomCharacterColor": "#52525B",
+  "savedCustomBgColor": "#F4F4F6",
+  "colorScope": "theme",
+  "themeColors": {
+    "peper": {
+      "characterColor": "#b64525",
+      "savedCustomCharacterColor": "#b64525",
+      "themeId": "light-gray",
+      "customBgColor": "#E5E7EB",
+      "savedCustomBgColor": "#E5E7EB"
+    },
+    "mocha": {
+      "characterColor": "#45372C",
+      "savedCustomCharacterColor": "#45372C",
+      "themeId": "brown",
+      "customBgColor": "#D8CEBD",
+      "savedCustomBgColor": "#D8CEBD"
+    },
+    "colors": {
+      "characterColor": "#26262B",
+      "savedCustomCharacterColor": "#26262B",
+      "themeId": "light-gray",
+      "customBgColor": "#D8D8DC",
+      "savedCustomBgColor": "#D8D8DC"
+    },
+    "black": {
+      "characterColor": "#050505",
+      "savedCustomCharacterColor": "#050505",
+      "themeId": "monolith",
+      "customBgColor": "#2E2E33",
+      "savedCustomBgColor": "#2E2E33"
+    },
+    "red": {
+      "characterColor": "#7A2020",
+      "savedCustomCharacterColor": "#7A2020",
+      "themeId": "red",
+      "customBgColor": "#161618",
+      "savedCustomBgColor": "#161618"
+    },
+    "light": {
+      "characterColor": "#52525B",
+      "savedCustomCharacterColor": "#52525B",
+      "themeId": "studio",
+      "customBgColor": "#F4F4F6",
+      "savedCustomBgColor": "#F4F4F6"
+    }
+  },
+  "commonColors": {
+    "characterColor": "#0F172A",
+    "savedCustomCharacterColor": "#ffffff",
+    "themeId": "light-gray",
+    "customBgColor": null,
+    "savedCustomBgColor": "#121214"
+  },
+  "isColorSettingsOpen": false,
+  "isPoseSettingOpen": true,
+  "isPoseLibraryOpen": true,
+  "isEffectSettingOpen": false,
+  "isBgmSettingOpen": true,
+  "isPlaylistSectionOpen": true,
+  "visualSectionOrder": [
+    "pose-setting",
+    "pose-library",
+    "colors"
+  ],
+  "soundSectionOrder": [
+    "bgm-setting",
+    "playlists",
+    "effect-setting"
+  ],
+  "isSidebarOpen": true,
+  "sidebarPosition": "left",
+  "sidebarWidth": 483,
+  "isHUDControlsVisible": true,
+  "hudOpacity": 0.8,
+  "shadowOpacity": 0.15,
+  "shadowAngle": 0.6981317007977318,
+  "shadowBlur": 5,
+  "shadowLength": 0.8,
+  "playlists": [
+    {
+      "id": "default",
+      "name": "YMO - イエロー・マジック・オーケストラ",
+      "trackIds": [
+        "fqildh2",
+        "t5c3jvs",
+        "hwpfes5",
+        "dgv3ef5",
+        "7gueyvw",
+        "yqfgv3a",
+        "sqxiy1t",
+        "qyrmvd0",
+        "tt0r38o",
+        "5cukyd7",
+        "5hfhq96"
+      ]
+    },
+    {
+      "id": "ynpzuwh",
+      "name": "Cafe Music カフェミュージック",
+      "trackIds": [
+        "8ijhtes",
+        "4x9eanq",
+        "09ahs63",
+        "3w35ip0",
+        "61jg66c"
+      ]
+    }
+  ],
+  "activePlaylistId": "ynpzuwh",
+  "isPlaylistExpanded": true,
+  "customColorPresets": [
+    {
+      "id": "custom_1793453755523",
+      "name": "CUSTOM 01",
+      "isDefault": false,
+      "appTheme": "red",
+      "characterColor": "#7A2020",
+      "bgColor": "#161618",
+      "themeId": "red"
+    },
+    {
+      "id": "custom_1793468558298",
+      "name": "CUSTOM 03",
+      "isDefault": false,
+      "appTheme": "peper",
+      "characterColor": "#b64525",
+      "bgColor": "#E5E7EB",
+      "themeId": "light-gray"
+    }
+  ],
+  "activePresetId": "default-light",
+  "customMotionPresets": [
+    {
+      "id": "motion-1796994121617",
+      "name": "全体体操",
+      "poseId": "hero",
+      "cyclePoseIds": [],
+      "cycleFilterMode": "include",
+      "isAutoCycle": true,
+      "cycleSpeed": 600,
+      "motionSync": true,
+      "motionSharpness": 15,
+      "isMirrorAlternate": false,
+      "isRandomCycle": true,
+      "isJointLimitEnabled": true,
+      "formationType": "spiral",
+      "formationLevel": 5,
+      "formationSpacing": 1,
+      "personElevation": 0,
+      "modelFacingMode": "spin",
+      "modelSpinSpeed": 3.8,
+      "isSlowRotate": true,
+      "rotateSpeed": 1.2,
+      "autoCameraReverse": false
+    }
+  ],
+  "defaultMotionOverrides": {
+    "default-ring-run": {
+      "id": "default-ring-run",
+      "name": "RING RUN",
+      "poseId": "running",
+      "cyclePoseIds": [
+        "running"
+      ],
+      "cycleFilterMode": "include",
+      "isAutoCycle": true,
+      "cycleSpeed": 400,
+      "motionSync": true,
+      "motionSharpness": 20,
+      "isMirrorAlternate": true,
+      "isRandomCycle": false,
+      "isJointLimitEnabled": true,
+      "formationType": "ring",
+      "formationLevel": 3,
+      "formationSpacing": 1.5,
+      "personElevation": 0,
+      "modelFacingMode": "orbit",
+      "modelSpinSpeed": 1,
+      "isSlowRotate": true,
+      "rotateSpeed": 2.8,
+      "autoCameraReverse": false,
+      "isDefault": true
+    }
+  },
+  "activeMotionPresetId": "motion-1796994121617",
+  "appTheme": "light",
+  "themeDropdownMode": "preset"
+}

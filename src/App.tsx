@@ -22,6 +22,45 @@ import { AudioDB, StoredTrack } from './lib/audioDb';
 
 const STORAGE_KEY = 'voxelpose_pro_settings';
 
+interface SampleTrack {
+  id: string;
+  name: string;
+  url: string;
+}
+
+const SAMPLE_TRACKS: SampleTrack[] = [
+  {
+    id: 'sample-midnight-promenade',
+    name: 'Midnight Promenade',
+    url: './assets/aistudio/Midnight_Promenade_872f0e45.mp3',
+  },
+  {
+    id: 'sample-arrival-grand-plaza',
+    name: 'Arrival at the Grand Plaza',
+    url: './assets/aistudio/Arrival_at_the_Grand_Plaza_40a578b5.mp3',
+  },
+  {
+    id: 'sample-velvet-curtains-rise',
+    name: 'The Velvet Curtains Rise',
+    url: './assets/aistudio/The_Velvet_Curtains_Rise_3a4053b9.mp3',
+  },
+  {
+    id: 'sample-after-the-last-call',
+    name: 'After the Last Call',
+    url: './assets/aistudio/After_the_Last_Call_bf68d5a2.mp3',
+  },
+  {
+    id: 'sample-last-train-alexanderplatz',
+    name: 'Last Train to Alexanderplatz',
+    url: './assets/aistudio/Last_Train_to_Alexanderplatz_46f23361.mp3',
+  },
+  {
+    id: 'sample-outfoxing',
+    name: 'Outfoxing (MDN Sample)',
+    url: 'https://raw.githubusercontent.com/mdn/webaudio-examples/main/audio-basics/outfoxing.mp3',
+  },
+];
+
 export const THEME_ACCENTS: Record<AppTheme, { name: string; color: string }> = {
   peper: { name: 'PEPER ORANGE', color: '#D95430' },
   mocha: { name: 'MOCHA', color: '#C48A58' },
@@ -779,6 +818,10 @@ export default function App() {
     return localStorage.getItem(`${STORAGE_KEY}_activePlaylistId`) || 'default';
   });
   const [isPlaylistExpanded, setIsPlaylistExpanded] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isPlaylistExpanded`) === 'true');
+  const [trackLibraryTab, setTrackLibraryTab] = useState<'playlists' | 'samples'>(() => {
+    const saved = localStorage.getItem(`${STORAGE_KEY}_trackLibraryTab`);
+    return saved === 'samples' ? 'samples' : 'playlists';
+  });
   const [allTracks, setAllTracks] = useState<{ id: string, name: string, file: File | Blob }[]>([]);
   const [editingPlaylistId, setEditingPlaylistId] = useState<string | null>(null);
   const [editingPlaylistName, setEditingPlaylistName] = useState('');
@@ -794,8 +837,23 @@ export default function App() {
       try {
         const stored = await AudioDB.getAllTracks();
         if (stored.length > 0) {
-          const loadedTracks = stored.map(t => ({ id: t.id, name: t.name, file: t.data }));
+          const removedIds = new Set(
+            stored.filter(t => t.name === 'Casa Bossa Nova (Kevin MacLeod)').map(t => t.id)
+          );
+          for (const id of removedIds) {
+            await AudioDB.deleteTrack(id);
+          }
+
+          const filteredStored = stored.filter(t => !removedIds.has(t.id));
+          const loadedTracks = filteredStored.map(t => ({ id: t.id, name: t.name, file: t.data }));
           setAllTracks(loadedTracks);
+
+          if (removedIds.size > 0) {
+            setPlaylists(prev => prev.map(p => ({
+              ...p,
+              trackIds: p.trackIds.filter(id => !removedIds.has(id)),
+            })));
+          }
           
           const savedPlaylists = localStorage.getItem(`${STORAGE_KEY}_playlists`);
           if (!savedPlaylists) {
@@ -819,7 +877,8 @@ export default function App() {
     localStorage.setItem(`${STORAGE_KEY}_playlists`, JSON.stringify(playlists));
     localStorage.setItem(`${STORAGE_KEY}_activePlaylistId`, activePlaylistId);
     localStorage.setItem(`${STORAGE_KEY}_isPlaylistExpanded`, isPlaylistExpanded.toString());
-  }, [playlists, activePlaylistId, isPlaylistExpanded]);
+    localStorage.setItem(`${STORAGE_KEY}_trackLibraryTab`, trackLibraryTab);
+  }, [playlists, activePlaylistId, isPlaylistExpanded, trackLibraryTab]);
 
   const setBgmPlaylist = (newTracks: { id: string, name: string, file: File | Blob }[]) => {
     const newTrackIds = newTracks.map(t => t.id);
@@ -831,7 +890,10 @@ export default function App() {
   const [soundMode, setSoundMode] = useState<'bgm' | 'sfx'>('bgm');
   const [isSoundOn, setIsSoundOn] = useState(false);
   const [isBgmLoading, setIsBgmLoading] = useState(false);
-  const [isSamplesLoading, setIsSamplesLoading] = useState(false);
+  const [loadingBgmId, setLoadingBgmId] = useState<string | null>(null);
+  const [bgmErrorMsg, setBgmErrorMsg] = useState<string | null>(null);
+  const sampleBlobCacheRef = useRef<Map<string, Blob>>(new Map());
+  const bgmLoadSeqRef = useRef(0);
   const [bgmRepeatMode, setBgmRepeatMode] = useState<0 | 1 | 2>(0); // 0: Off, 1: Playlist, 2: Track
   const [selectedTrackIds, setSelectedTrackIds] = useState<Set<string>>(new Set());
   const [isRandomCycle, setIsRandomCycle] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isRandomCycle`) === 'true');
@@ -916,6 +978,7 @@ export default function App() {
     poseIdRef.current = poseId;
   }, [poseId]);
   const [isSlowRotate, setIsSlowRotate] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isSlowRotate`) === 'true');
+  const [isAutoTurnSync, setIsAutoTurnSync] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isAutoTurnSync`) === 'true');
   const [rotateSpeed, setRotateSpeed] = useState(() => parseFloat(localStorage.getItem(`${STORAGE_KEY}_rotateSpeed`) || '0.5'));
   const [savedCycleSpeed, setSavedCycleSpeed] = useState<number | null>(null);
   const [bgmProgress, setBgmProgress] = useState(0);
@@ -935,23 +998,26 @@ export default function App() {
   useEffect(() => {
     SoundManager.setBgmEndedCallback(() => {
       const { bgmPlaylist, currentBgmId, bgmRepeatMode } = stateRefs.current;
-      if (!currentBgmId || bgmPlaylist.length === 0) {
+      const isSampleActive = currentBgmId ? SAMPLE_TRACKS.some(s => s.id === currentBgmId) : false;
+      const activeQueue: { id: string }[] = isSampleActive ? SAMPLE_TRACKS : bgmPlaylist;
+
+      if (!currentBgmId || activeQueue.length === 0) {
         setIsBgmPlaying(false);
         setIsSoundOn(false);
         return;
       }
       
-      const currentIndex = bgmPlaylist.findIndex(t => t.id === currentBgmId);
+      const currentIndex = activeQueue.findIndex(t => t.id === currentBgmId);
       if (bgmRepeatMode === 2) {
         // Track Repeat
         playTrackByIdRef.current(currentBgmId, true);
       } else {
         const nextIndex = currentIndex + 1;
-        if (nextIndex < bgmPlaylist.length) {
-          playTrackByIdRef.current(bgmPlaylist[nextIndex].id, true);
+        if (nextIndex < activeQueue.length) {
+          playTrackByIdRef.current(activeQueue[nextIndex].id, true);
         } else if (bgmRepeatMode === 1) {
           // Playlist Repeat
-          playTrackByIdRef.current(bgmPlaylist[0].id, true);
+          playTrackByIdRef.current(activeQueue[0].id, true);
         } else {
           // Off
           setIsBgmPlaying(false);
@@ -1217,6 +1283,9 @@ export default function App() {
       'EFFECT SETTING': 'エフェクト設定',
       'BGM SETTING': 'BGM設定',
       'PLAYLISTS': 'プレイリスト',
+      'SAMPLES': 'サンプル',
+      'BUILT-IN SAMPLES': '内蔵サンプル',
+      'TRACKS': 'トラック',
       'POSE SETTING': 'ポーズセッティング',
       'POSE LIBRARY': 'ポーズライブラリ',
       'COLORS': 'カラー',
@@ -1231,6 +1300,7 @@ export default function App() {
       'Move to...': 'MOVE TO...',
       'Move selected tracks to another playlist': '選択したトラックを別のプレイリストへ移動',
       'Importing...': '読み込み中...',
+      'Loading...': '読込中...',
       'Click again to delete selected tracks': 'もう一度クリックして削除',
       'Confirm?': '削除?',
       'No tracks selected': 'トラック未選択',
@@ -1377,6 +1447,8 @@ export default function App() {
       'ALL EXCLUDED': '全除外（全て再生）',
       'INCLUDE': '選択のみ',
       'EXCLUDE': '除外指定',
+      'Cycle Sync': 'サイクル連動',
+      'Sync Auto Turn with Auto Cycle': '自動サイクルのON/OFFに自動回転を連動',
     };
     return jaDict[enText] || enText;
   };
@@ -1457,6 +1529,7 @@ export default function App() {
     localStorage.setItem(`${STORAGE_KEY}_cyclePoseIds`, JSON.stringify(cyclePoseIds));
     localStorage.setItem(`${STORAGE_KEY}_cycleFilterMode`, cycleFilterMode);
     localStorage.setItem(`${STORAGE_KEY}_isSlowRotate`, isSlowRotate.toString());
+    localStorage.setItem(`${STORAGE_KEY}_isAutoTurnSync`, isAutoTurnSync.toString());
     localStorage.setItem(`${STORAGE_KEY}_rotateSpeed`, rotateSpeed.toString());
     localStorage.setItem(`${STORAGE_KEY}_cycleSpeed`, cycleSpeed.toString());
     if (customBgColor) localStorage.setItem(`${STORAGE_KEY}_customBgColor`, customBgColor);
@@ -1506,7 +1579,7 @@ export default function App() {
     localStorage.setItem(`${STORAGE_KEY}_shadowBlur`, shadowBlur.toString());
     localStorage.setItem(`${STORAGE_KEY}_shadowLength`, shadowLength.toString());
     localStorage.setItem(`${STORAGE_KEY}_characterModel`, characterModel);
-  }, [poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, personElevation, characterModel, isAutoCycle, isRandomCycle, motionSync, motionSharpness, customMotionPresets, defaultMotionOverrides, activeMotionPresetId, isJointLimitEnabled, isMirrorAlternate, cyclePoseIds, cycleFilterMode, isSlowRotate, rotateSpeed, cycleSpeed, customBgColor, soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, autoFormationInterval, modelFacingMode, modelSpinSpeed, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, isPoseSettingOpen, isAdvancedOptionsOpen, isPoseLibraryOpen, isEffectSettingOpen, isBgmSettingOpen, isPlaylistSectionOpen, visualSectionOrder, soundSectionOrder, accentColor, characterColor, savedCustomCharacterColor, savedCustomBgColor, colorScope, themeColors, commonColors, isColorSettingsOpen, isSidebarOpen, sidebarPosition, sidebarWidth, appLanguage, appTheme, isHUDControlsVisible, hudOpacity, shadowOpacity, shadowAngle, shadowBlur, shadowLength]);
+  }, [poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, personElevation, characterModel, isAutoCycle, isRandomCycle, motionSync, motionSharpness, customMotionPresets, defaultMotionOverrides, activeMotionPresetId, isJointLimitEnabled, isMirrorAlternate, cyclePoseIds, cycleFilterMode, isSlowRotate, isAutoTurnSync, rotateSpeed, cycleSpeed, customBgColor, soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, autoFormationInterval, modelFacingMode, modelSpinSpeed, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, isPoseSettingOpen, isAdvancedOptionsOpen, isPoseLibraryOpen, isEffectSettingOpen, isBgmSettingOpen, isPlaylistSectionOpen, visualSectionOrder, soundSectionOrder, accentColor, characterColor, savedCustomCharacterColor, savedCustomBgColor, colorScope, themeColors, commonColors, isColorSettingsOpen, isSidebarOpen, sidebarPosition, sidebarWidth, appLanguage, appTheme, isHUDControlsVisible, hudOpacity, shadowOpacity, shadowAngle, shadowBlur, shadowLength]);
 
   // Sync sound manager state
   useEffect(() => {
@@ -1536,7 +1609,7 @@ export default function App() {
   // Export Logic
   const exportSettings = async () => {
     const data = {
-      poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, personElevation, characterModel, isAutoCycle, isRandomCycle, motionSync, motionSharpness, isJointLimitEnabled, isMirrorAlternate, cyclePoseIds, cycleFilterMode, isSlowRotate, rotateSpeed, cycleSpeed, customBgColor,
+      poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, personElevation, characterModel, isAutoCycle, isRandomCycle, motionSync, motionSharpness, isJointLimitEnabled, isMirrorAlternate, cyclePoseIds, cycleFilterMode, isSlowRotate, isAutoTurnSync, rotateSpeed, cycleSpeed, customBgColor,
       soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, autoFormationInterval, modelFacingMode, modelSpinSpeed, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, accentColor,
       characterColor, savedCustomCharacterColor, savedCustomBgColor, colorScope, themeColors, commonColors, isColorSettingsOpen, isPoseSettingOpen, isPoseLibraryOpen, isEffectSettingOpen, isBgmSettingOpen, isPlaylistSectionOpen, visualSectionOrder, soundSectionOrder, isSidebarOpen, sidebarPosition, sidebarWidth, isHUDControlsVisible, hudOpacity, shadowOpacity, shadowAngle, shadowBlur, shadowLength,
       playlists, activePlaylistId, isPlaylistExpanded,
@@ -1608,6 +1681,7 @@ export default function App() {
         if (Array.isArray(data.cyclePoseIds)) setCyclePoseIds(data.cyclePoseIds);
         if (data.cycleFilterMode === 'include' || data.cycleFilterMode === 'exclude') setCycleFilterMode(data.cycleFilterMode);
         if (data.isSlowRotate !== undefined) setIsSlowRotate(data.isSlowRotate);
+        if (data.isAutoTurnSync !== undefined) setIsAutoTurnSync(Boolean(data.isAutoTurnSync));
         if (data.rotateSpeed !== undefined) setRotateSpeed(data.rotateSpeed);
         if (data.cycleSpeed) setCycleSpeed(data.cycleSpeed);
         if (data.customBgColor !== undefined) setCustomBgColor(data.customBgColor);
@@ -2461,47 +2535,6 @@ export default function App() {
     }
   };
 
-  const loadSamples = async () => {
-    setIsSamplesLoading(true);
-    const samples = [
-      { name: "Casa Bossa Nova (Kevin MacLeod)", url: "https://upload.wikimedia.org/wikipedia/commons/7/70/Casa_Bossa_Nova_%28ISRC_USUAN1600012%29.mp3" },
-      { name: "Outfoxing (MDN Sample)", url: "https://raw.githubusercontent.com/mdn/webaudio-examples/main/audio-basics/outfoxing.mp3" }
-    ];
-
-    const newTracks: { id: string, name: string, file: File | Blob }[] = [];
-    const newTrackIds: string[] = [];
-
-    try {
-      for (const sample of samples) {
-        const res = await fetch(sample.url);
-        const blob = await res.blob();
-        const id = Math.random().toString(36).substring(2, 9);
-        newTracks.push({ id, name: sample.name, file: blob });
-        newTrackIds.push(id);
-        
-        try {
-          await AudioDB.saveTrack({ id, name: sample.name, data: blob });
-        } catch (err) {
-          console.error('Failed to persist sample:', err);
-        }
-      }
-
-      setAllTracks(prev => [...prev, ...newTracks]);
-      
-      const newPlaylist = [...bgmPlaylist, ...newTracks];
-      setBgmPlaylist(newPlaylist);
-
-      if (currentBgmId === null && newPlaylist.length > 0) {
-        playTrackById(newTracks[0].id, true);
-      }
-    } catch (e) {
-      console.error('Failed to load samples', e);
-      alert('Failed to load samples due to network error.');
-    } finally {
-      setIsSamplesLoading(false);
-    }
-  };
-
   const handleBgmUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || !files.length) return;
@@ -2578,8 +2611,9 @@ export default function App() {
 
   const playTrackById = async (id: string | null, forcePlay: boolean = false) => {
     if (!id) return;
-    const track = allTracks.find(t => t.id === id);
-    if (!track) return;
+    const userTrack = allTracks.find(t => t.id === id);
+    const sampleTrack = !userTrack ? SAMPLE_TRACKS.find(s => s.id === id) : undefined;
+    if (!userTrack && !sampleTrack) return;
 
     if (id === currentBgmId && !forcePlay) {
       if (isBgmPlaying) {
@@ -2587,35 +2621,94 @@ export default function App() {
         setIsBgmPlaying(false);
         setIsSoundOn(false);
         setIsAutoCycle(false);
+        if (isAutoTurnSync) {
+          setIsSlowRotate(false);
+          if (orbitRef.current && !isAutoCamera) {
+            orbitRef.current.autoRotate = false;
+          }
+        }
       } else {
         setIsBgmPlaying(true);
         setIsSoundOn(true);
         setSoundMode('bgm');
         setIsAutoCycle(true);
+        if (isAutoTurnSync) {
+          setIsSlowRotate(true);
+          if (orbitRef.current && !isAutoCamera) {
+            orbitRef.current.autoRotate = true;
+            orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+          }
+        }
         SoundManager.playBGM();
         if (!isSfxMuted) setSfxMutedWithSpeed(true);
       }
       return;
     }
+
+    const reqId = ++bgmLoadSeqRef.current;
+    setBgmErrorMsg(null);
     SoundManager.stopBGM();
     try {
       setIsBgmLoading(true);
-      await SoundManager.loadBGM(track.file as File);
+      setLoadingBgmId(id);
+
+      let audioData: File | Blob;
+      if (userTrack) {
+        audioData = userTrack.file;
+      } else {
+        const cached = sampleBlobCacheRef.current.get(sampleTrack!.id);
+        if (cached) {
+          audioData = cached;
+        } else {
+          const res = await fetch(sampleTrack!.url);
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const blob = await res.blob();
+          sampleBlobCacheRef.current.set(sampleTrack!.id, blob);
+          audioData = blob;
+        }
+      }
+
+      if (bgmLoadSeqRef.current !== reqId) return;
+
+      await SoundManager.loadBGM(audioData);
+      if (bgmLoadSeqRef.current !== reqId) return;
+
       setCurrentBgmId(id);
       setIsBgmPlaying(true);
       setIsSoundOn(true);
       setSoundMode('bgm');
       setIsAutoCycle(true);
+      if (isAutoTurnSync) {
+        setIsSlowRotate(true);
+        if (orbitRef.current && !isAutoCamera) {
+          orbitRef.current.autoRotate = true;
+          orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+        }
+      }
       SoundManager.playBGM();
       if (!isSfxMuted) setSfxMutedWithSpeed(true);
     } catch (e) {
-      alert("Failed to load audio file. It may be corrupt or unsupported.");
+      if (bgmLoadSeqRef.current !== reqId) return;
+      console.error('Failed to load audio file:', e);
+      setBgmErrorMsg('Failed to load audio track.');
+      setTimeout(() => setBgmErrorMsg(null), 4000);
       setCurrentBgmId(null);
       setIsBgmPlaying(false);
       setIsSoundOn(false);
       setIsAutoCycle(false);
+      if (isAutoTurnSync) {
+        setIsSlowRotate(false);
+        if (orbitRef.current && !isAutoCamera) {
+          orbitRef.current.autoRotate = false;
+        }
+      }
     } finally {
-      setIsBgmLoading(false);
+      if (bgmLoadSeqRef.current === reqId) {
+        setIsBgmLoading(false);
+        setLoadingBgmId(null);
+      }
     }
   };
 
@@ -2758,6 +2851,20 @@ export default function App() {
 
 
 
+  const getDefaultStartTrackId = () => {
+    if (trackLibraryTab === 'samples') {
+      return SAMPLE_TRACKS[0]?.id ?? null;
+    }
+    return bgmPlaylist[0]?.id ?? null;
+  };
+
+  const getActivePlaybackQueue = (): { id: string }[] => {
+    if (currentBgmId && SAMPLE_TRACKS.some(s => s.id === currentBgmId)) {
+      return SAMPLE_TRACKS;
+    }
+    return bgmPlaylist;
+  };
+
   const toggleSound = () => {
     const nextIsSoundOn = !isSoundOn;
     setIsSoundOn(nextIsSoundOn);
@@ -2766,11 +2873,12 @@ export default function App() {
       if (soundMode === 'bgm') {
         setSfxMutedWithSpeed(true);
         if (isAutoCycle) {
-          setIsBgmPlaying(true);
+          const startId = currentBgmId ?? getDefaultStartTrackId();
           if (currentBgmId !== null) {
+            setIsBgmPlaying(true);
             SoundManager.playBGM();
-          } else if (bgmPlaylist.length > 0) {
-            playTrackById(bgmPlaylist[0].id, true);
+          } else if (startId) {
+            playTrackById(startId, true);
           }
         }
       } else {
@@ -2791,11 +2899,12 @@ export default function App() {
       if (mode === 'bgm') {
         setSfxMutedWithSpeed(true);
         if (isAutoCycle) {
-          setIsBgmPlaying(true);
+          const startId = currentBgmId ?? getDefaultStartTrackId();
           if (currentBgmId !== null) {
+            setIsBgmPlaying(true);
             SoundManager.playBGM();
-          } else if (bgmPlaylist.length > 0) {
-            playTrackById(bgmPlaylist[0].id, true);
+          } else if (startId) {
+            playTrackById(startId, true);
           }
         }
       } else {
@@ -2812,17 +2921,33 @@ export default function App() {
       SoundManager.pauseBGM();
       setIsSoundOn(false);
       setIsAutoCycle(false);
+      if (isAutoTurnSync) {
+        setIsSlowRotate(false);
+        if (orbitRef.current && !isAutoCamera) {
+          orbitRef.current.autoRotate = false;
+        }
+      }
     } else {
+      const startId = currentBgmId ?? getDefaultStartTrackId();
+      if (!startId) return;
+
       setIsBgmPlaying(true);
       setIsSoundOn(true);
       setSoundMode('bgm');
       setIsAutoCycle(true);
+      if (isAutoTurnSync) {
+        setIsSlowRotate(true);
+        if (orbitRef.current && !isAutoCamera) {
+          orbitRef.current.autoRotate = true;
+          orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+        }
+      }
       if (!isSfxMuted) setSfxMutedWithSpeed(true);
       
       if (currentBgmId !== null) {
         SoundManager.playBGM();
-      } else if (bgmPlaylist.length > 0) {
-        playTrackById(bgmPlaylist[0].id, true);
+      } else {
+        playTrackById(startId, true);
       }
     }
   };
@@ -2832,25 +2957,33 @@ export default function App() {
     setIsBgmPlaying(false);
     setIsSoundOn(false);
     setIsAutoCycle(false);
+    if (isAutoTurnSync) {
+      setIsSlowRotate(false);
+      if (orbitRef.current && !isAutoCamera) {
+        orbitRef.current.autoRotate = false;
+      }
+    }
   };
 
   const playPreviousTrack = () => {
-    if (!currentBgmId || bgmPlaylist.length === 0) return;
-    const currentIndex = bgmPlaylist.findIndex(t => t.id === currentBgmId);
+    const queue = getActivePlaybackQueue();
+    if (!currentBgmId || queue.length === 0) return;
+    const currentIndex = queue.findIndex(t => t.id === currentBgmId);
     if (currentIndex > 0) {
-      playTrackById(bgmPlaylist[currentIndex - 1].id);
+      playTrackById(queue[currentIndex - 1].id);
     } else {
-      playTrackById(bgmPlaylist[bgmPlaylist.length - 1].id);
+      playTrackById(queue[queue.length - 1].id);
     }
   };
 
   const playNextTrack = () => {
-    if (!currentBgmId || bgmPlaylist.length === 0) return;
-    const currentIndex = bgmPlaylist.findIndex(t => t.id === currentBgmId);
-    if (currentIndex < bgmPlaylist.length - 1) {
-      playTrackById(bgmPlaylist[currentIndex + 1].id);
+    const queue = getActivePlaybackQueue();
+    if (!currentBgmId || queue.length === 0) return;
+    const currentIndex = queue.findIndex(t => t.id === currentBgmId);
+    if (currentIndex < queue.length - 1) {
+      playTrackById(queue[currentIndex + 1].id);
     } else {
-      playTrackById(bgmPlaylist[0].id);
+      playTrackById(queue[0].id);
     }
   };
 
@@ -3434,14 +3567,22 @@ export default function App() {
                 setIsAutoCycle(nextState);
                 
                 if (nextState) {
+                  if (isAutoTurnSync) {
+                    setIsSlowRotate(true);
+                    if (orbitRef.current && !isAutoCamera) {
+                      orbitRef.current.autoRotate = true;
+                      orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+                    }
+                  }
                   if (isSoundOn) {
                     if (soundMode === 'bgm') {
-                      setIsBgmPlaying(true);
                       setSfxMutedWithSpeed(true);
+                      const startId = currentBgmId ?? getDefaultStartTrackId();
                       if (currentBgmId !== null) {
+                        setIsBgmPlaying(true);
                         SoundManager.playBGM();
-                      } else if (bgmPlaylist.length > 0) {
-                        playTrackById(bgmPlaylist[0].id, true);
+                      } else if (startId) {
+                        playTrackById(startId, true);
                       }
                     } else {
                       setIsBgmPlaying(false);
@@ -3479,38 +3620,70 @@ export default function App() {
 
           {/* Auto Turn Row (directly under Auto Cycle) */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Camera className={`w-3.5 h-3.5 ${isSlowRotate ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
-                <span className={`text-[10px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>{t('Auto Turn')}</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Camera className={`w-3.5 h-3.5 shrink-0 ${isSlowRotate ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
+                <span className={`text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>{t('Auto Turn')}</span>
               </div>
-              <button 
-                onClick={() => {
-                  const next = !isSlowRotate;
-                  setIsSlowRotate(next);
-                  if (orbitRef.current) {
-                    orbitRef.current.autoRotate = next;
-                    orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
-                  }
-                }}
-                className={`w-10 h-5 transition-colors relative border ${
-                  isSlowRotate 
-                    ? (appTheme === 'red' ? 'bg-transparent border-[#9E3737]' : `bg-transparent ${highlightClasses.border}`) 
-                    : (appTheme === 'mocha' 
-                        ? 'border-[#7C6856] bg-[#C8BEAE]' 
-                        : (appTheme === 'red' 
-                            ? 'border-[#9E3737] bg-[#140707]' 
-                            : (appTheme === 'light' ? 'border-gray-400 bg-gray-200' : 'border-gray-500 bg-[#1a1a1e]')))
-                }`}
-              >
-                <div className={`absolute top-[1px] w-4 h-4 transition-all ${
-                  isSlowRotate 
-                    ? `${highlightClasses.bg} right-[1px]` 
-                    : (appTheme === 'mocha' 
-                        ? 'bg-[#6E5D4E] left-[1px]' 
-                        : (appTheme === 'light' ? 'bg-white left-[1px] shadow-sm' : 'bg-gray-500 left-[1px]'))
-                }`} />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextSync = !isAutoTurnSync;
+                    setIsAutoTurnSync(nextSync);
+                    if (nextSync && isAutoCycle) {
+                      setIsSlowRotate(true);
+                      if (orbitRef.current && !isAutoCamera) {
+                        orbitRef.current.autoRotate = true;
+                        orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+                      }
+                    }
+                  }}
+                  title={t('Sync Auto Turn with Auto Cycle')}
+                  className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
+                    isAutoTurnSync
+                      ? (appTheme === 'light'
+                          ? 'bg-[#555555] border-[#555555] !text-white force-white-text'
+                          : (appTheme === 'colors' || appTheme === 'black'
+                              ? 'bg-[#05DFFC]/15 border-[#05DFFC] text-[#05DFFC]'
+                              : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`))
+                      : (appTheme === 'mocha'
+                          ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D] hover:border-[#382B20]'
+                          : (appTheme === 'light'
+                              ? 'bg-gray-100 border-gray-300 text-gray-600 hover:border-gray-500'
+                              : 'bg-[#1a1a1e] border-[#323238] text-gray-400 hover:border-gray-500'))
+                  }`}
+                >
+                  {t('Cycle Sync')}
+                </button>
+                <button 
+                  onClick={() => {
+                    const next = !isSlowRotate;
+                    setIsSlowRotate(next);
+                    if (orbitRef.current) {
+                      orbitRef.current.autoRotate = next;
+                      orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+                    }
+                  }}
+                  className={`w-10 h-5 transition-colors relative border ${
+                    isSlowRotate 
+                      ? (appTheme === 'red' ? 'bg-transparent border-[#9E3737]' : `bg-transparent ${highlightClasses.border}`) 
+                      : (appTheme === 'mocha' 
+                          ? 'border-[#7C6856] bg-[#C8BEAE]' 
+                          : (appTheme === 'red' 
+                              ? 'border-[#9E3737] bg-[#140707]' 
+                              : (appTheme === 'light' ? 'border-gray-400 bg-gray-200' : 'border-gray-500 bg-[#1a1a1e]')))
+                  }`}
+                >
+                  <div className={`absolute top-[1px] w-4 h-4 transition-all ${
+                    isSlowRotate 
+                      ? `${highlightClasses.bg} right-[1px]` 
+                      : (appTheme === 'mocha' 
+                          ? 'bg-[#6E5D4E] left-[1px]' 
+                          : (appTheme === 'light' ? 'bg-white left-[1px] shadow-sm' : 'bg-gray-500 left-[1px]'))
+                  }`} />
+                </button>
+              </div>
             </div>
 
             {isSlowRotate && (
@@ -5186,6 +5359,12 @@ export default function App() {
   };
 
   const renderBgmSettingCard = () => {
+    const activeTrackName = currentBgmId
+      ? (allTracks.find(t => t.id === currentBgmId)?.name || SAMPLE_TRACKS.find(s => s.id === currentBgmId)?.name || 'Unknown Track')
+      : null;
+    const activePlaybackQueueLength = getActivePlaybackQueue().length;
+    const canStartFromPlayer = !!currentBgmId || (trackLibraryTab === 'samples' ? SAMPLE_TRACKS.length > 0 : bgmPlaylist.length > 0);
+
     return renderSectionCard(
       'sound',
       'bgm-setting',
@@ -5201,21 +5380,26 @@ export default function App() {
         <div className="flex flex-col gap-3">
           {/* Active Track Title */}
           <div className="flex items-center justify-between min-h-[16px] px-0.5">
-            <span className={`text-[10px] font-mono uppercase tracking-wider font-bold truncate max-w-[200px] ${currentBgmId ? (appTheme === 'light' ? 'text-gray-800' : 'text-white') : 'text-gray-500 italic'}`}>
-              {currentBgmId ? allTracks.find(t => t.id === currentBgmId)?.name || 'Unknown Track' : 'NO TRACK READY'}
+            <span className={`text-[10px] font-mono uppercase tracking-wider font-bold truncate max-w-[200px] ${activeTrackName ? (appTheme === 'light' ? 'text-gray-800' : 'text-white') : 'text-gray-500 italic'}`}>
+              {activeTrackName || 'NO TRACK READY'}
             </span>
             {isBgmLoading && (
               <span className="text-[8px] font-mono text-[var(--accent)] animate-pulse uppercase tracking-widest">{t('Loading...')}</span>
             )}
           </div>
+          {bgmErrorMsg && (
+            <div className="text-[9px] font-mono text-red-400 px-0.5">
+              {bgmErrorMsg}
+            </div>
+          )}
 
           {/* Transport Controls */}
           <div className="flex items-center justify-center gap-1.5 py-1">
             <div className="flex items-center gap-1.5">
               <button 
                 onClick={playPreviousTrack}
-                disabled={!currentBgmId || bgmPlaylist.length === 0}
-                className={`w-8 h-8 border transition-all flex items-center justify-center cursor-pointer ${
+                disabled={!currentBgmId || activePlaybackQueueLength === 0}
+                className={`w-8 h-8 border transition-all flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   appTheme === 'mocha'
                     ? 'bg-[#1E1813] border-[#524032] hover:border-[#7C6552] text-[#EDE4D3] hover:bg-[#352922]'
                     : (appTheme === 'peper' 
@@ -5231,8 +5415,8 @@ export default function App() {
 
               <button 
                 onClick={toggleBgmFromPlayer}
-                disabled={!currentBgmId && bgmPlaylist.length === 0}
-                className={`w-10 h-8 border transition-all flex items-center justify-center cursor-pointer ${
+                disabled={!canStartFromPlayer}
+                className={`w-10 h-8 border transition-all flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   appTheme === 'mocha'
                     ? (isBgmPlaying
                         ? 'bg-[#C48A58] border-[#C48A58] text-white force-white-text shadow-sm'
@@ -5257,7 +5441,7 @@ export default function App() {
               <button 
                 onClick={stopBgm}
                 disabled={!currentBgmId && !isBgmPlaying}
-                className={`w-8 h-8 border transition-all flex items-center justify-center cursor-pointer ${
+                className={`w-8 h-8 border transition-all flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   appTheme === 'mocha'
                     ? 'bg-[#1E1813] border-[#524032] hover:border-[#7C6552] text-[#EDE4D3] hover:bg-[#352922]'
                     : (appTheme === 'peper' 
@@ -5273,8 +5457,8 @@ export default function App() {
 
               <button 
                 onClick={playNextTrack}
-                disabled={!currentBgmId || bgmPlaylist.length === 0}
-                className={`w-8 h-8 border transition-all flex items-center justify-center cursor-pointer ${
+                disabled={!currentBgmId || activePlaybackQueueLength === 0}
+                className={`w-8 h-8 border transition-all flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   appTheme === 'mocha'
                     ? 'bg-[#1E1813] border-[#524032] hover:border-[#7C6552] text-[#EDE4D3] hover:bg-[#352922]'
                     : (appTheme === 'peper' 
@@ -5370,15 +5554,133 @@ export default function App() {
       !isPlaylistSectionOpen ? (
         <div className="flex items-center gap-1.5">
           <span className="text-[8px] font-mono font-bold text-gray-400 bg-white/5 px-1.5 py-0.5 border border-white/10 leading-none truncate max-w-[100px]">
-            {activePlaylist.name}
+            {trackLibraryTab === 'samples' ? t('SAMPLES') : activePlaylist.name}
           </span>
           <span className="text-[8px] font-mono text-gray-500">
-            ({activePlaylist.trackIds.length})
+            ({trackLibraryTab === 'samples' ? SAMPLE_TRACKS.length : activePlaylist.trackIds.length})
           </span>
         </div>
       ) : null,
       (
         <div className="flex flex-col gap-3">
+          {/* Source Tab Switcher: User Playlists (Main) vs Built-in Samples */}
+          <div className={`flex border overflow-hidden text-[9px] font-bold tracking-wider ${
+            appTheme === 'mocha'
+              ? 'border-[#7C6856]'
+              : (appTheme === 'light'
+                ? 'border-gray-300'
+                : (appTheme === 'peper'
+                  ? 'border-[#C2B6A2]'
+                  : 'border-[#323238]'))
+          }`}>
+            <button
+              type="button"
+              onClick={() => setTrackLibraryTab('playlists')}
+              className={`flex-1 py-1.5 px-2 transition-colors uppercase flex items-center justify-center gap-1.5 cursor-pointer ${
+                trackLibraryTab === 'playlists'
+                  ? (appTheme === 'mocha'
+                      ? 'bg-[#C48A58] text-white force-white-text font-bold'
+                      : (appTheme === 'peper'
+                        ? 'bg-[#D95430] text-white force-white-text font-bold'
+                        : (appTheme === 'light'
+                          ? 'bg-[#555555] !text-white force-white-text font-bold'
+                          : (appTheme === 'red'
+                            ? 'bg-[#942222] text-white force-white-text font-bold'
+                            : 'bg-[#323238] text-white font-bold'))))
+                  : (appTheme === 'mocha'
+                      ? 'bg-[#EDE4D3] text-[#5C4C3E] hover:text-[#2B2017] hover:bg-[#F5EFE6]'
+                      : (appTheme === 'peper'
+                        ? 'bg-white text-[#73634F] hover:text-[#3A2F24] hover:bg-[#FAF8F5]'
+                        : (appTheme === 'light'
+                          ? 'bg-white text-gray-600 hover:text-black hover:bg-gray-50'
+                          : 'bg-[#121214] text-gray-500 hover:text-gray-300')))
+              }`}
+            >
+              <List className="w-3 h-3" />
+              <span>{t('PLAYLISTS')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTrackLibraryTab('samples')}
+              className={`flex-1 py-1.5 px-2 transition-colors uppercase flex items-center justify-center gap-1.5 cursor-pointer ${
+                trackLibraryTab === 'samples'
+                  ? (appTheme === 'mocha'
+                      ? 'bg-[#C48A58] text-white force-white-text font-bold'
+                      : (appTheme === 'peper'
+                        ? 'bg-[#D95430] text-white force-white-text font-bold'
+                        : (appTheme === 'light'
+                          ? 'bg-[#555555] !text-white force-white-text font-bold'
+                          : (appTheme === 'red'
+                            ? 'bg-[#942222] text-white force-white-text font-bold'
+                            : 'bg-[#323238] text-white font-bold'))))
+                  : (appTheme === 'mocha'
+                      ? 'bg-[#EDE4D3] text-[#5C4C3E] hover:text-[#2B2017] hover:bg-[#F5EFE6]'
+                      : (appTheme === 'peper'
+                        ? 'bg-white text-[#73634F] hover:text-[#3A2F24] hover:bg-[#FAF8F5]'
+                        : (appTheme === 'light'
+                          ? 'bg-white text-gray-600 hover:text-black hover:bg-gray-50'
+                          : 'bg-[#121214] text-gray-500 hover:text-gray-300')))
+              }`}
+            >
+              <Music className="w-3 h-3" />
+              <span>{t('SAMPLES')} ({SAMPLE_TRACKS.length})</span>
+            </button>
+          </div>
+
+          {trackLibraryTab === 'samples' ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex justify-between items-center px-1">
+                <span className={`text-[9px] uppercase font-bold tracking-widest ${appTheme === 'mocha' ? 'text-[#5C4C3E]' : 'text-gray-500'}`}>
+                  {t('BUILT-IN SAMPLES')}
+                </span>
+                <span className={`text-[9px] font-mono font-bold ${appTheme === 'mocha' ? 'text-[#5C4C3E]' : 'text-gray-400'}`}>
+                  {SAMPLE_TRACKS.length} {t('TRACKS')}
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                {SAMPLE_TRACKS.map((sample, idx) => {
+                  const isCurrent = currentBgmId === sample.id;
+                  const isTrackPlaying = isCurrent && isBgmPlaying;
+                  const isTrackLoading = loadingBgmId === sample.id && isBgmLoading;
+                  return (
+                    <div
+                      key={sample.id}
+                      onClick={() => playTrackById(sample.id)}
+                      className={`group flex items-center justify-between p-2 border bg-[#121214] border-[#323238] hover:border-gray-500 transition-all cursor-pointer select-none ${
+                        isCurrent ? highlightClasses.border : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 overflow-hidden flex-1 min-w-0">
+                        <span className={`text-[9px] font-mono w-4 flex-shrink-0 ${
+                          isCurrent ? `${highlightClasses.text} font-bold` : 'text-gray-500'
+                        }`}>
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span className={`text-[10px] truncate ${
+                          isCurrent ? `${highlightClasses.text} font-bold` : 'text-white'
+                        }`}>
+                          {sample.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
+                        {isTrackLoading ? (
+                          <span className={`text-[8px] font-mono uppercase tracking-wider animate-pulse ${highlightClasses.text}`}>
+                            {t('Loading...')}
+                          </span>
+                        ) : isTrackPlaying ? (
+                          <Pause className={`w-3 h-3 ${highlightClasses.text}`} />
+                        ) : (
+                          <Play className={`w-3 h-3 ${isCurrent ? highlightClasses.text : 'text-gray-500 group-hover:text-gray-300'}`} />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+          <>
           <div className="flex gap-2">
             <button 
               onClick={createPlaylist}
@@ -5556,19 +5858,6 @@ export default function App() {
                 TRACKS
               </label>
               <div className="flex gap-2">
-                <button 
-                  onClick={loadSamples}
-                  disabled={isSamplesLoading}
-                  className={`track-action-link text-[8px] font-bold uppercase underline cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed bg-transparent border-none p-0 ${
-                    appTheme === 'peper'
-                      ? 'text-[#73634F] hover:text-[#2B221A]'
-                      : (appTheme === 'light'
-                        ? 'text-gray-700 hover:text-black'
-                        : 'text-gray-300 hover:text-white')
-                  }`}
-                >
-                  <Music className="w-2.5 h-2.5" /> {isSamplesLoading ? 'Loading...' : 'Add Samples'}
-                </button>
                 <label className={`track-action-link text-[8px] font-bold uppercase underline cursor-pointer flex items-center gap-1 bg-transparent border-none p-0 ${
                   appTheme === 'peper'
                     ? 'text-[#73634F] hover:text-[#2B221A]'
@@ -5793,6 +6082,8 @@ export default function App() {
               </p>
             </div>
           </div>
+          </>
+          )}
         </div>
       )
     );

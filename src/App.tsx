@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence, Reorder, useDragControls } from 'motion/react';
 import * as THREE from 'three';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Grid, Center, PerspectiveCamera, ContactShadows, Environment } from '@react-three/drei';
 import { BlockPerson } from './components/BlockPerson';
 import { HumanPerson } from './components/HumanPerson';
@@ -161,6 +161,121 @@ const originalWarn = console.warn;
 console.warn = (...args) => {
   if (typeof args[0] === 'string' && args[0].includes('PCFSoftShadowMap has been deprecated')) return;
   originalWarn(...args);
+};
+
+// Evaluates CSS cubic-bezier(0.16, 1, 0.3, 1) to stay in lockstep with the sidebar slide animation
+const evalSidebarBezier = (x: number): number => {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const x1 = 0.16, y1 = 1.0, x2 = 0.3, y2 = 1.0;
+  let t = x;
+  for (let i = 0; i < 5; i++) {
+    const inv = 1 - t;
+    const cx = 3 * inv * inv * t * x1 + 3 * inv * t * t * x2 + t * t * t;
+    const dx = 3 * inv * inv * x1 + 6 * inv * t * (x2 - x1) + 3 * t * t * (1 - x2);
+    if (Math.abs(dx) < 1e-5) break;
+    t = Math.max(0, Math.min(1, t - (cx - x) / dx));
+  }
+  const inv = 1 - t;
+  return 3 * inv * inv * t * y1 + 3 * inv * t * t * y2 + t * t * t;
+};
+
+const CameraViewportOffset = ({
+  isSidebarOpen,
+  sidebarPosition,
+  sidebarWidth,
+  isResizingSidebar,
+}: {
+  isSidebarOpen: boolean;
+  sidebarPosition: 'left' | 'right';
+  sidebarWidth: number;
+  isResizingSidebar: boolean;
+}) => {
+  const { camera, size } = useThree();
+  const targetOffsetX = isSidebarOpen
+    ? (sidebarPosition === 'left' ? -sidebarWidth / 2 : sidebarWidth / 2)
+    : 0;
+
+  const initializedRef = useRef(false);
+  const currentOffsetRef = useRef(targetOffsetX);
+  const animRef = useRef({
+    active: false,
+    startOffset: targetOffsetX,
+    targetOffset: targetOffsetX,
+    startTime: 0,
+    duration: 240,
+  });
+  const lastAppliedRef = useRef({ offset: Number.NaN, width: 0, height: 0 });
+
+  useEffect(() => {
+    if (!initializedRef.current) {
+      initializedRef.current = true;
+      currentOffsetRef.current = targetOffsetX;
+      animRef.current.active = false;
+      animRef.current.targetOffset = targetOffsetX;
+      return;
+    }
+
+    if (isResizingSidebar) {
+      currentOffsetRef.current = targetOffsetX;
+      animRef.current.active = false;
+      animRef.current.targetOffset = targetOffsetX;
+      return;
+    }
+
+    if (Math.abs(animRef.current.targetOffset - targetOffsetX) > 0.01 || Math.abs(currentOffsetRef.current - targetOffsetX) > 0.01) {
+      animRef.current = {
+        active: true,
+        startOffset: currentOffsetRef.current,
+        targetOffset: targetOffsetX,
+        startTime: performance.now(),
+        duration: 240,
+      };
+    }
+  }, [targetOffsetX, isResizingSidebar]);
+
+  useEffect(() => {
+    return () => {
+      if (camera instanceof THREE.PerspectiveCamera && camera.view?.enabled) {
+        camera.clearViewOffset();
+      }
+    };
+  }, [camera]);
+
+  useFrame(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    const w = size.width;
+    const h = size.height;
+    if (w <= 0 || h <= 0) return;
+
+    if (animRef.current.active) {
+      const elapsed = performance.now() - animRef.current.startTime;
+      const progress = Math.min(1, elapsed / animRef.current.duration);
+      const eased = evalSidebarBezier(progress);
+      currentOffsetRef.current =
+        animRef.current.startOffset +
+        (animRef.current.targetOffset - animRef.current.startOffset) * eased;
+      if (progress >= 1) {
+        currentOffsetRef.current = animRef.current.targetOffset;
+        animRef.current.active = false;
+      }
+    }
+
+    const offset = Math.abs(currentOffsetRef.current) < 0.05 && !animRef.current.active ? 0 : currentOffsetRef.current;
+    const last = lastAppliedRef.current;
+    if (Math.abs(last.offset - offset) > 0.01 || last.width !== w || last.height !== h) {
+      if (offset === 0) {
+        if (camera.view?.enabled) {
+          camera.clearViewOffset();
+        }
+      } else {
+        camera.setViewOffset(w, h, offset, 0, w, h);
+      }
+      lastAppliedRef.current = { offset, width: w, height: h };
+    }
+  });
+
+  return null;
 };
 
 const CinematicCamera = ({ isAutoCamera, isSlowRotate, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, rotateSpeed, isEditing, orbitRef }: { isAutoCamera: boolean, isSlowRotate: boolean, autoCameraSpeed: number, autoCameraMinHeight: number, autoCameraMaxHeight: number, autoCameraMinDistance: number, autoCameraMaxDistance: number, autoCameraReverse: boolean, rotateSpeed: number, isEditing: boolean, orbitRef: any }) => {
@@ -5740,18 +5855,32 @@ export default function App() {
 
   return (
     <div 
-      className={`flex h-screen w-full overflow-hidden bg-[#121214] text-[#E1E1E6] font-sans ${sidebarPosition === 'right' ? 'flex-row-reverse' : 'flex-row'}`}
+      className="relative h-screen w-full overflow-hidden bg-[#121214] text-[#E1E1E6] font-sans"
       style={{ '--accent': appTheme === 'peper' ? '#D95430' : (appTheme === 'mocha' ? '#C48A58' : (appTheme === 'red' ? '#942222' : (appTheme === 'light' ? '#555555' : accentColor))) } as React.CSSProperties}
     >
-      {/* Sidebar */}
-      <aside
+      {/* Sidebar Overlay (GPU transform slide — keeps 3D Canvas at fixed full viewport size with zero WebGL resize) */}
+      <div
+        key={`sidebar-${sidebarPosition}`}
         style={{
-          width: isSidebarOpen ? sidebarWidth : 0,
-          transition: isResizingSidebar ? 'none' : 'width 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
+          width: sidebarWidth,
+          transform: isSidebarOpen
+            ? 'translateX(0)'
+            : (sidebarPosition === 'left' ? 'translateX(-100%)' : 'translateX(100%)'),
+          transition: isResizingSidebar ? 'none' : 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
+          willChange: 'transform',
         }}
-        className={`bg-[#1E1E22] ${isSidebarOpen ? (sidebarPosition === 'left' ? (appTheme === 'mocha' ? 'border-r border-[#7C6856]' : 'border-r border-[#323238]') : (appTheme === 'mocha' ? 'border-l border-[#7C6856]' : 'border-l border-[#323238]')) : 'border-transparent'} flex flex-col z-20 shadow-2xl flex-shrink-0 relative overflow-hidden select-none`}
+        className={`absolute top-0 bottom-0 ${sidebarPosition === 'left' ? 'left-0' : 'right-0'} z-[45] pointer-events-none`}
       >
-        <div style={{ width: sidebarWidth }} className="flex flex-col h-full overflow-hidden flex-shrink-0">
+        <aside
+          className={`w-full h-full bg-[#1E1E22] ${
+            isSidebarOpen
+              ? `${sidebarPosition === 'left'
+                  ? (appTheme === 'mocha' ? 'border-r border-[#7C6856]' : 'border-r border-[#323238]')
+                  : (appTheme === 'mocha' ? 'border-l border-[#7C6856]' : 'border-l border-[#323238]')} shadow-2xl pointer-events-auto`
+              : 'border-transparent pointer-events-none'
+          } flex flex-col relative overflow-hidden select-none`}
+        >
+          <div style={{ width: sidebarWidth }} className="flex flex-col h-full overflow-hidden flex-shrink-0">
           <div className={`p-5 border-b ${appTheme === 'mocha' ? 'bg-[#45372C] border-b border-[#33261D]' : 'border-[#323238]'}`}>
             <h1 className="text-sm font-bold tracking-tight flex items-start gap-2 leading-tight">
               <svg viewBox="0 0 24 24" className="w-6 h-6 flex-shrink-0 text-[var(--accent)]" fill="currentColor">
@@ -5817,12 +5946,11 @@ export default function App() {
             }}
           />
         )}
-      </aside>
+        </aside>
 
-      {/* Sidebar Toggle Vertical Container */}
-      <div className="w-0 relative z-20 flex flex-col justify-center">
+        {/* Sidebar Toggle Handle — moves smoothly in lockstep with the sidebar edge */}
         <div 
-          className={`absolute ${sidebarPosition === 'left' ? 'left-0 -lg' : 'right-0 -lg'} top-1/2 -translate-y-1/2 w-2 hover:w-6 h-16 bg-white/10 hover:bg-[var(--accent)] flex items-center justify-center cursor-pointer transition-all group backdrop-blur-sm shadow-xl border border-white/5`}
+          className={`absolute ${sidebarPosition === 'left' ? 'left-full' : 'right-full'} top-1/2 -translate-y-1/2 w-2 hover:w-6 h-16 bg-white/10 hover:bg-[var(--accent)] flex items-center justify-center cursor-pointer transition-all group backdrop-blur-sm shadow-xl border border-white/5 pointer-events-auto`}
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
         >
           <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute">
@@ -5835,12 +5963,19 @@ export default function App() {
         </div>
       </div>
 
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col relative bg-[#121214] min-w-0">
+      {/* Main Content — Always 100% viewport width & height */}
+      <main className="w-full h-full flex flex-col relative bg-[#121214] min-w-0">
         {/* Header Bar */}
-        <header className={`h-14 flex items-center justify-between px-6 z-40 flex-shrink-0 relative ${
-          appTheme === 'mocha' ? 'bg-[#45372C] border-b border-[#33261D]' : 'bg-[#1a1a1e]/80 backdrop-blur-md border-b border-[#323238]'
-        }`}>
+        <header
+          style={{
+            paddingLeft: isSidebarOpen && sidebarPosition === 'left' ? sidebarWidth + 24 : 24,
+            paddingRight: isSidebarOpen && sidebarPosition === 'right' ? sidebarWidth + 24 : 24,
+            transition: isResizingSidebar ? 'none' : 'padding 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
+          }}
+          className={`h-14 flex items-center justify-between z-40 flex-shrink-0 relative ${
+            appTheme === 'mocha' ? 'bg-[#45372C] border-b border-[#33261D]' : 'bg-[#1a1a1e]/80 backdrop-blur-md border-b border-[#323238]'
+          }`}
+        >
           <div className="flex items-center gap-6">
             <button 
               onClick={() => {
@@ -6361,8 +6496,15 @@ export default function App() {
           
           {isHUDControlsVisible && (
             <div 
-              className="canvas-hud absolute top-4 left-4 right-4 z-20 flex flex-wrap items-center min-h-12 gap-x-5 gap-y-2 px-5 py-1.5 transition-opacity pointer-events-none [&>*]:pointer-events-auto"
-              style={{ opacity: hudOpacity }}
+              className="canvas-hud absolute top-4 z-20 flex flex-wrap items-center min-h-12 gap-x-5 gap-y-2 px-5 py-1.5 pointer-events-none [&>*]:pointer-events-auto"
+              style={{
+                opacity: hudOpacity,
+                left: isSidebarOpen && sidebarPosition === 'left' ? sidebarWidth + 16 : 16,
+                right: isSidebarOpen && sidebarPosition === 'right' ? sidebarWidth + 16 : 16,
+                transition: isResizingSidebar
+                  ? 'opacity 0.15s ease'
+                  : 'left 0.24s cubic-bezier(0.16, 1, 0.3, 1), right 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.15s ease',
+              }}
             >
               {hudPanelTab === 'formation' && (
                 <>
@@ -6722,6 +6864,12 @@ export default function App() {
               rotateSpeed={rotateSpeed} 
               isEditing={isEditing} 
               orbitRef={orbitRef} 
+            />
+            <CameraViewportOffset
+              isSidebarOpen={isSidebarOpen}
+              sidebarPosition={sidebarPosition}
+              sidebarWidth={sidebarWidth}
+              isResizingSidebar={isResizingSidebar}
             />
           </Canvas>
         </div>

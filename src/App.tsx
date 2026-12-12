@@ -112,7 +112,7 @@ export const DEFAULT_COLOR_PRESETS: ColorPreset[] = [
     name: 'RED',
     isDefault: true,
     appTheme: 'red',
-    characterColor: '#942222',
+    characterColor: '#6D0303',
     bgColor: '#2B2B30',
     themeId: 'red',
   },
@@ -157,8 +157,8 @@ export const DEFAULT_THEME_COLORS: Record<AppTheme, ThemeColorSetting> = {
     savedCustomBgColor: '#2E2E33',
   },
   red: {
-    characterColor: '#942222',
-    savedCustomCharacterColor: '#942222',
+    characterColor: '#6D0303',
+    savedCustomCharacterColor: '#6D0303',
     themeId: 'red',
     customBgColor: '#2B2B30',
     savedCustomBgColor: '#2B2B30',
@@ -467,7 +467,7 @@ export default function App() {
   const APP_THEMES = useMemo<{ id: AppTheme; label: string; dotColor: string }[]>(() => [
     { id: 'peper', label: 'PEPER', dotColor: '#D95430' },
     { id: 'mocha', label: 'MOCHA', dotColor: '#C48A58' },
-    { id: 'colors', label: 'DARK', dotColor: '#26262B' },
+    { id: 'colors', label: 'DARK', dotColor: '#6D84A3' },
     { id: 'black', label: 'BLACK', dotColor: '#050505' },
     { id: 'red', label: 'RED', dotColor: '#942222' },
     { id: 'light', label: 'LIGHT', dotColor: '#52525B' },
@@ -1487,13 +1487,13 @@ export default function App() {
     const themeColors: Record<AppTheme, string> = {
       peper: '#EBE4D5',
       mocha: '#45372C',
-      colors: '#121214',
+      colors: '#0B0C0D',
       black: '#000000',
       red: '#100606',
       light: '#F0F2F5',
     };
     if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', themeColors[appTheme] || '#121214');
+      metaThemeColor.setAttribute('content', themeColors[appTheme] || '#0B0C0D');
     }
   }, [appTheme]);
 
@@ -3109,11 +3109,12 @@ export default function App() {
   }, [formationLevel, formationType, formationSpacing]);
 
   const highlightClasses = {
-    text: appTheme === 'peper' ? 'text-[#D95430]' : (appTheme === 'mocha' ? 'text-[#C48A58]' : (appTheme === 'red' ? 'text-[#E04545]' : (appTheme === 'light' ? 'text-[#555555]' : 'text-[#05DFFC]'))),
-    bg: appTheme === 'peper' ? 'bg-[#D95430]' : (appTheme === 'mocha' ? 'bg-[#C48A58]' : (appTheme === 'red' ? 'bg-[#942222]' : (appTheme === 'light' ? 'bg-[#555555]' : 'bg-[#05DFFC]'))),
-    bgMuted: appTheme === 'peper' ? 'bg-[#D95430]/15' : (appTheme === 'mocha' ? 'bg-[#C48A58]/20' : (appTheme === 'red' ? 'bg-[#942222]/25' : (appTheme === 'light' ? 'bg-[#555555]/15' : 'bg-[#05DFFC]/10'))),
-    border: appTheme === 'peper' ? 'border-[#D95430]' : (appTheme === 'mocha' ? 'border-[#C48A58]' : (appTheme === 'red' ? 'border-[#9E3737]' : (appTheme === 'light' ? 'border-[#555555]' : 'border-[#05DFFC]'))),
-    accent: appTheme === 'peper' ? 'accent-[#D95430]' : (appTheme === 'mocha' ? 'accent-[#C48A58]' : (appTheme === 'red' ? 'accent-[#9E2525]' : (appTheme === 'light' ? 'accent-[#555555]' : 'accent-[#05DFFC]'))),
+    text: appTheme === 'peper' ? 'text-[#D95430]' : (appTheme === 'mocha' ? 'text-[#C48A58]' : (appTheme === 'red' ? 'text-[#E04545]' : (appTheme === 'light' ? 'text-[#555555]' : (appTheme === 'colors' ? 'text-[#6D84A3]' : 'text-white')))),
+    bg: appTheme === 'peper' ? 'bg-[#D95430]' : (appTheme === 'mocha' ? 'bg-[#C48A58]' : (appTheme === 'red' ? 'bg-[#942222]' : (appTheme === 'light' ? 'bg-[#555555]' : (appTheme === 'colors' ? 'bg-[#6D84A3]' : 'bg-white')))),
+    bgMuted: appTheme === 'peper' ? 'bg-[#D95430]/15' : (appTheme === 'mocha' ? 'bg-[#C48A58]/20' : (appTheme === 'red' ? 'bg-[#942222]/25' : (appTheme === 'light' ? 'bg-[#555555]/15' : (appTheme === 'colors' ? 'bg-[#6D84A3]/15' : 'bg-white/15')))),
+    border: appTheme === 'peper' ? 'border-[#D95430]' : (appTheme === 'mocha' ? 'border-[#C48A58]' : (appTheme === 'red' ? 'border-[#9E3737]' : (appTheme === 'light' ? 'border-[#555555]' : (appTheme === 'colors' ? 'border-[#6D84A3]' : 'border-white')))),
+    accent: appTheme === 'peper' ? 'accent-[#D95430]' : (appTheme === 'mocha' ? 'accent-[#C48A58]' : (appTheme === 'red' ? 'accent-[#9E2525]' : (appTheme === 'light' ? 'accent-[#555555]' : (appTheme === 'colors' ? 'accent-[#6D84A3]' : 'accent-white')))),
+    onBg: appTheme === 'colors' ? '!text-[#0A0B0D]' : (appTheme === 'black' ? '!text-black' : '!text-white force-white-text'),
   };
 
   const renderSectionCard = (
@@ -3280,7 +3281,7 @@ export default function App() {
                         key={preset.id}
                         className={`w-full px-2.5 py-1.5 flex items-center justify-between transition-colors text-left group ${
                           isSelected
-                            ? 'bg-[var(--accent)] !text-white force-white-text font-bold'
+                            ? `${highlightClasses.bg} ${highlightClasses.onBg} font-bold`
                             : (appTheme === 'mocha'
                               ? 'text-[#382B20] hover:text-[#1F1813] hover:bg-[#DDD3C3]'
                               : (appTheme === 'light'
@@ -3350,7 +3351,7 @@ export default function App() {
                           key={preset.id}
                           className={`w-full px-2.5 py-1.5 flex items-center justify-between transition-colors text-left group ${
                             isSelected
-                              ? 'bg-[var(--accent)] !text-white force-white-text font-bold'
+                              ? `${highlightClasses.bg} ${highlightClasses.onBg} font-bold`
                               : (appTheme === 'mocha'
                                 ? 'text-[#382B20] hover:text-[#1F1813] hover:bg-[#DDD3C3]'
                                 : (appTheme === 'light'
@@ -3423,7 +3424,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleConfirmRenameMotionPreset}
-                  className="px-2 py-1 bg-[var(--accent)] !text-white force-white-text text-[9px] font-bold uppercase transition-colors cursor-pointer shrink-0"
+                  className={`px-2 py-1 ${highlightClasses.bg} ${highlightClasses.onBg} text-[9px] font-bold uppercase transition-colors cursor-pointer shrink-0`}
                 >
                   {t('Save')}
                 </button>
@@ -3468,7 +3469,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleRegisterMotionPreset(newMotionPresetName)}
-                  className="px-2 py-1 bg-[var(--accent)] !text-white force-white-text text-[9px] font-bold uppercase transition-colors cursor-pointer shrink-0"
+                  className={`px-2 py-1 ${highlightClasses.bg} ${highlightClasses.onBg} text-[9px] font-bold uppercase transition-colors cursor-pointer shrink-0`}
                 >
                   {t('Save')}
                 </button>
@@ -3525,11 +3526,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleUpdateMotionPreset}
-                    className={`px-2 py-1 border text-[8px] font-bold uppercase tracking-wider flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
-                      appTheme === 'light'
-                        ? 'bg-[#555555] border-[#555555] !text-white force-white-text'
-                        : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`
-                    }`}
+                    className={`px-2 py-1 border text-[8px] font-bold uppercase tracking-wider flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`}
                   >
                     <Save className="w-2.5 h-2.5" />
                     {t('Overwrite')}
@@ -3643,11 +3640,7 @@ export default function App() {
                   title={t('Sync Auto Turn with Auto Cycle')}
                   className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
                     isAutoTurnSync
-                      ? (appTheme === 'light'
-                          ? 'bg-[#555555] border-[#555555] !text-white force-white-text'
-                          : (appTheme === 'colors' || appTheme === 'black'
-                              ? 'bg-[#05DFFC]/15 border-[#05DFFC] text-[#05DFFC]'
-                              : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`))
+                      ? `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`
                       : (appTheme === 'mocha'
                           ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D] hover:border-[#382B20]'
                           : (appTheme === 'light'
@@ -3775,7 +3768,7 @@ export default function App() {
                       onClick={() => changeSoundMode('bgm')}
                       className={`flex-1 flex items-center justify-center h-full transition-colors text-[9px] font-bold tracking-widest cursor-pointer ${
                         soundMode === 'bgm' 
-                          ? (appTheme === 'mocha' ? 'bg-[#EDE4D3] text-[#1F1813]' : (appTheme === 'red' ? 'bg-[#942222] text-white' : (appTheme === 'light' ? 'bg-[#555555] !text-white force-white-text' : 'bg-[#323238] text-white')))
+                          ? (appTheme === 'mocha' ? 'bg-[#EDE4D3] text-[#1F1813]' : (appTheme === 'red' ? 'bg-[#942222] text-white' : (appTheme === 'light' ? 'bg-[#555555] !text-white force-white-text' : (appTheme === 'colors' ? 'bg-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white text-black' : 'bg-[#323238] text-white')))))
                           : (appTheme === 'mocha' ? 'text-[#A59281] hover:text-[#EDE4D3]' : (appTheme === 'red' ? 'text-[#8F6E6E] hover:text-[#F5EBEB]' : (appTheme === 'light' ? 'text-gray-500 hover:text-gray-800' : 'text-gray-500 hover:text-gray-300')))
                       }`}
                     >
@@ -3785,7 +3778,7 @@ export default function App() {
                       onClick={() => changeSoundMode('sfx')}
                       className={`flex-1 flex items-center justify-center h-full transition-colors text-[9px] font-bold tracking-widest cursor-pointer ${
                         soundMode === 'sfx' 
-                          ? (appTheme === 'mocha' ? 'bg-[#EDE4D3] text-[#1F1813]' : (appTheme === 'red' ? 'bg-[#942222] text-white' : (appTheme === 'light' ? 'bg-[#555555] !text-white force-white-text' : 'bg-[#323238] text-white')))
+                          ? (appTheme === 'mocha' ? 'bg-[#EDE4D3] text-[#1F1813]' : (appTheme === 'red' ? 'bg-[#942222] text-white' : (appTheme === 'light' ? 'bg-[#555555] !text-white force-white-text' : (appTheme === 'colors' ? 'bg-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white text-black' : 'bg-[#323238] text-white')))))
                           : (appTheme === 'mocha' ? 'text-[#A59281] hover:text-[#EDE4D3]' : (appTheme === 'red' ? 'text-[#8F6E6E] hover:text-[#F5EBEB]' : (appTheme === 'light' ? 'text-gray-500 hover:text-gray-800' : 'text-gray-500 hover:text-gray-300')))
                       }`}
                     >
@@ -3837,9 +3830,7 @@ export default function App() {
                   onClick={() => setMotionSync(!motionSync)}
                   className={`px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
                     motionSync
-                      ? (appTheme === 'light'
-                          ? 'bg-[#555555] border-[#555555] !text-white force-white-text'
-                          : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`)
+                      ? `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`
                       : (appTheme === 'mocha'
                           ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D] hover:border-[#382B20]'
                           : (appTheme === 'light'
@@ -4060,9 +4051,7 @@ export default function App() {
                         onClick={() => setModelFacingMode(mode.id)}
                         className={`py-1 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
                           active
-                            ? (appTheme === 'light'
-                                ? 'bg-[#555555] border-[#555555] !text-white force-white-text'
-                                : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`)
+                            ? `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`
                             : (appTheme === 'mocha'
                                 ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D] hover:border-[#382B20]'
                                 : (appTheme === 'light'
@@ -4080,9 +4069,7 @@ export default function App() {
                   onClick={() => setModelFacingMode(prev => (prev === 'spin' ? 'front' : 'spin'))}
                   className={`w-full py-1 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
                     modelFacingMode === 'spin'
-                      ? (appTheme === 'light'
-                          ? 'bg-[#555555] border-[#555555] !text-white force-white-text'
-                          : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`)
+                      ? `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`
                       : (appTheme === 'mocha'
                           ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D] hover:border-[#382B20]'
                           : (appTheme === 'light'
@@ -4293,13 +4280,13 @@ export default function App() {
                           onClick={() => setAutoCameraReverse(!autoCameraReverse)}
                           className={`w-8 h-4 rounded-full transition-colors relative cursor-pointer ${
                             autoCameraReverse 
-                              ? (appTheme === 'mocha' ? 'bg-[#2C1F16]' : (appTheme === 'red' ? 'bg-[#942222] border border-[#9E3737]' : (appTheme === 'light' ? 'bg-[#555555]' : highlightClasses.bg)))
+                              ? (appTheme === 'mocha' ? 'bg-[#2C1F16]' : (appTheme === 'red' ? 'bg-[#942222] border border-white' : (appTheme === 'light' ? 'bg-[#555555]' : highlightClasses.bg)))
                               : (appTheme === 'mocha' ? 'bg-[#C8BEAE] border border-[#7C6856]' : (appTheme === 'red' ? 'bg-[#140707] border border-[#9E3737]' : (appTheme === 'light' ? 'bg-gray-200 border border-gray-400' : 'bg-[#1a1a1e] border border-gray-600')))
                           }`}
                         >
                           <div className={`absolute top-0.5 w-3 h-3 rounded-full transition-all ${
                             autoCameraReverse 
-                              ? 'bg-white right-0.5' 
+                              ? (appTheme === 'black' ? 'bg-black right-0.5' : (appTheme === 'colors' ? 'bg-[#0A0B0D] right-0.5' : 'bg-white right-0.5'))
                               : (appTheme === 'mocha' ? 'bg-[#6E5D4E] left-0.5' : 'bg-gray-500 left-0.5')
                           }`} />
                         </button>
@@ -4419,7 +4406,7 @@ export default function App() {
                     onClick={() => setCycleFilterMode('include')}
                     className={`h-[20px] px-1.5 text-[8px] font-bold tracking-wider flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                       !isExcludeMode
-                        ? `${highlightClasses.bg} !text-white force-white-text`
+                        ? `${highlightClasses.bg} ${highlightClasses.onBg}`
                         : (appTheme === 'mocha'
                             ? 'text-[#594A3D] hover:bg-[#D5C6AE]'
                             : (appTheme === 'light'
@@ -4467,9 +4454,7 @@ export default function App() {
                       onClick={() => handlePoseChange(pose.id)}
                       className={`text-left px-2.5 py-2 border transition-all flex flex-col justify-between h-[54px] relative overflow-hidden group cursor-pointer ${
                         isActive 
-                         ? (appTheme === 'light'
-                             ? 'bg-[#555555] border-[#555555] !text-white force-white-text shadow-md z-10'
-                             : 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-lg z-10') 
+                         ? `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg} shadow-lg z-10`
                          : (appTheme === 'light'
                              ? 'bg-[#E5E7EB] border-gray-300 hover:border-gray-400 text-gray-700'
                              : 'bg-[#2A2A30] border-[#323238] hover:border-gray-500 text-gray-400')
@@ -4490,13 +4475,13 @@ export default function App() {
                           isExcludedCard ? 'line-through' : ''
                         } ${
                           isActive 
-                            ? '!text-white force-white-text' 
+                            ? highlightClasses.onBg 
                             : (appTheme === 'red' ? 'text-white' : (appTheme === 'light' ? 'text-gray-800' : 'text-gray-500'))
                         }`}>{pose.name}</span>
                         <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={(e) => duplicatePose(pose, e)}
-                            className="p-0.5 hover:bg-white/20 cursor-pointer"
+                            className={`p-0.5 cursor-pointer ${isActive && (appTheme === 'black' || appTheme === 'colors') ? 'hover:bg-black/15' : 'hover:bg-white/20'}`}
                             title={t('Duplicate Pose')}
                           >
                             <Copy className="w-2.5 h-2.5" />
@@ -4504,7 +4489,7 @@ export default function App() {
                           {isModifiedPreset && (
                             <button
                               onClick={(e) => resetPresetToDefault(pose.id, e)}
-                              className="p-0.5 hover:bg-white/20 cursor-pointer"
+                              className={`p-0.5 cursor-pointer ${isActive && (appTheme === 'black' || appTheme === 'colors') ? 'hover:bg-black/15' : 'hover:bg-white/20'}`}
                               title={t('Reset to Default')}
                             >
                               <RefreshCw className="w-2.5 h-2.5" />
@@ -4512,7 +4497,7 @@ export default function App() {
                           )}
                           <button 
                             onClick={(e) => { e.stopPropagation(); startEditing(pose); }}
-                            className="p-0.5 hover:bg-white/20 cursor-pointer"
+                            className={`p-0.5 cursor-pointer ${isActive && (appTheme === 'black' || appTheme === 'colors') ? 'hover:bg-black/15' : 'hover:bg-white/20'}`}
                             title={t('Edit Pose')}
                           >
                             <Edit3 className="w-2.5 h-2.5" />
@@ -4520,7 +4505,7 @@ export default function App() {
                           {isCustom && (
                             <button 
                               onClick={(e) => deletePose(pose.id, e)} 
-                              className="p-0.5 hover:bg-red-500/50 cursor-pointer text-white"
+                              className={`p-0.5 hover:bg-red-500/50 cursor-pointer ${isActive ? '' : 'text-white'}`}
                               title={t('Delete')}
                             >
                               <Trash2 className="w-2.5 h-2.5" />
@@ -4537,18 +4522,28 @@ export default function App() {
                             className={`w-3.5 h-3.5 border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                               isIncludedCard
                                 ? (isActive
-                                    ? 'bg-white border-white text-[#222222]'
-                                    : `${highlightClasses.bg} ${highlightClasses.border} !text-white force-white-text`)
+                                    ? (appTheme === 'black'
+                                        ? 'bg-black border-black text-white'
+                                        : (appTheme === 'colors'
+                                            ? 'bg-[#0A0B0D] border-[#0A0B0D] text-[#6D84A3]'
+                                            : 'bg-white border-white text-[#222222]'))
+                                    : `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`)
                                 : isExcludedCard
                                   ? (isActive
-                                      ? 'bg-black/40 border-white/80 !text-white force-white-text'
+                                      ? (appTheme === 'black'
+                                          ? 'bg-zinc-800 border-black/70 !text-white force-white-text'
+                                          : 'bg-black/40 border-white/80 !text-white force-white-text')
                                       : (appTheme === 'mocha'
                                           ? 'bg-[#45372C] border-[#45372C] !text-white force-white-text'
                                           : (appTheme === 'light'
                                               ? 'bg-[#3F3F46] border-[#3F3F46] !text-white force-white-text'
                                               : 'bg-[#52525B] border-[#71717A] !text-white force-white-text')))
                                   : (isActive
-                                      ? 'border-white/50 hover:border-white bg-transparent'
+                                      ? (appTheme === 'black'
+                                          ? 'border-black/45 hover:border-black bg-transparent'
+                                          : (appTheme === 'colors'
+                                              ? 'border-[#0A0B0D]/45 hover:border-[#0A0B0D] bg-transparent'
+                                              : 'border-white/50 hover:border-white bg-transparent'))
                                       : (appTheme === 'light'
                                           ? 'border-gray-400 hover:border-gray-700 bg-white/60'
                                           : 'border-gray-500/60 hover:border-gray-300 bg-black/20'))
@@ -4559,7 +4554,9 @@ export default function App() {
                           </button>
                           <span className={`text-[10px] font-mono leading-none ${
                             isActive 
-                              ? '!text-white/85 force-white-text' 
+                              ? (appTheme === 'black'
+                                  ? '!text-black/80'
+                                  : (appTheme === 'colors' ? '!text-[#0A0B0D]/80' : '!text-white/85 force-white-text'))
                               : (appTheme === 'light' ? 'text-gray-600' : 'text-[#878e9b]')
                           }`}>
                             {String(idx + 1).padStart(2, '0')}
@@ -4569,7 +4566,9 @@ export default function App() {
                           <span
                             className={`text-[7px] font-mono uppercase tracking-wider px-1 border leading-tight ${
                               isActive
-                                ? 'border-white/50 text-white/90'
+                                ? (appTheme === 'black'
+                                    ? 'border-black/50 text-black'
+                                    : (appTheme === 'colors' ? 'border-[#0A0B0D]/50 text-[#0A0B0D]' : 'border-white/50 text-white/90'))
                                 : 'border-amber-500/40 text-amber-500/90'
                             }`}
                             title={t('Modified')}
@@ -4604,7 +4603,7 @@ export default function App() {
                 </label>
                 <div className="flex gap-2">
                   <button onClick={() => setIsEditing(false)} className="text-[10px] text-gray-400 hover:text-white cursor-pointer">{t('Cancel')}</button>
-                  <button onClick={saveCustomPose} className={`text-[10px] ${appTheme === 'red' ? 'text-[#E04545]' : 'text-emerald-400'} font-bold flex items-center gap-1 cursor-pointer`}>
+                  <button onClick={saveCustomPose} className={`text-[10px] ${appTheme === 'red' ? 'text-[#E04545]' : (appTheme === 'colors' ? 'text-[#6D84A3]' : (appTheme === 'black' ? 'text-white' : 'text-emerald-400'))} font-bold flex items-center gap-1 cursor-pointer`}>
                     <Save className="w-3 h-3" /> {t('SAVE')}
                   </button>
                 </div>
@@ -4629,9 +4628,9 @@ export default function App() {
                   </div>
                   <button 
                     onClick={() => setIsSymmetric(!isSymmetric)}
-                    className={`w-8 h-4 transition-colors relative cursor-pointer ${appTheme === 'red' ? 'border border-[#9E3737]' : ''} ${isSymmetric ? 'bg-[var(--accent)]' : 'bg-gray-600'}`}
+                    className={`w-8 h-4 transition-colors relative cursor-pointer ${appTheme === 'red' ? (isSymmetric ? 'border border-white' : 'border border-[#9E3737]') : ''} ${isSymmetric ? 'bg-[var(--accent)]' : 'bg-gray-600'}`}
                   >
-                    <div className={`absolute top-0.5 w-3 h-3 bg-white transition-all ${isSymmetric ? 'right-0.5' : 'left-0.5'}`} />
+                    <div className={`absolute top-0.5 w-3 h-3 transition-all ${isSymmetric ? (appTheme === 'black' ? 'bg-black right-0.5' : (appTheme === 'colors' ? 'bg-[#0A0B0D] right-0.5' : 'bg-white right-0.5')) : 'bg-white left-0.5'}`} />
                   </button>
                 </div>
 
@@ -4646,9 +4645,9 @@ export default function App() {
                   </div>
                   <button 
                     onClick={() => setIsJointLimitEnabled(!isJointLimitEnabled)}
-                    className={`w-8 h-4 transition-colors relative cursor-pointer ${appTheme === 'red' ? 'border border-[#9E3737]' : ''} ${isJointLimitEnabled ? 'bg-[var(--accent)]' : 'bg-gray-600'}`}
+                    className={`w-8 h-4 transition-colors relative cursor-pointer ${appTheme === 'red' ? (isJointLimitEnabled ? 'border border-white' : 'border border-[#9E3737]') : ''} ${isJointLimitEnabled ? 'bg-[var(--accent)]' : 'bg-gray-600'}`}
                   >
-                    <div className={`absolute top-0.5 w-3 h-3 bg-white transition-all ${isJointLimitEnabled ? 'right-0.5' : 'left-0.5'}`} />
+                    <div className={`absolute top-0.5 w-3 h-3 transition-all ${isJointLimitEnabled ? (appTheme === 'black' ? 'bg-black right-0.5' : (appTheme === 'colors' ? 'bg-[#0A0B0D] right-0.5' : 'bg-white right-0.5')) : 'bg-white left-0.5'}`} />
                   </button>
                 </div>
 
@@ -4825,7 +4824,7 @@ export default function App() {
                         onClick={() => applyColorPreset(preset)}
                         className={`w-full px-2.5 py-1.5 flex items-center justify-between transition-colors text-left cursor-pointer ${
                           isSelected 
-                            ? 'bg-[var(--accent)] text-white font-bold' 
+                            ? `${highlightClasses.bg} ${highlightClasses.onBg} font-bold` 
                             : (appTheme === 'mocha'
                               ? 'text-[#382B20] hover:text-[#1F1813] hover:bg-[#DDD3C3]'
                               : (appTheme === 'light'
@@ -4869,7 +4868,7 @@ export default function App() {
                           key={preset.id}
                           className={`w-full px-2.5 py-1.5 flex items-center justify-between transition-colors text-left group ${
                             isSelected 
-                              ? 'bg-[var(--accent)] text-white font-bold' 
+                              ? `${highlightClasses.bg} ${highlightClasses.onBg} font-bold` 
                               : (appTheme === 'mocha'
                                 ? 'text-[#382B20] hover:text-[#1F1813] hover:bg-[#DDD3C3]'
                                 : (appTheme === 'light'
@@ -4888,7 +4887,7 @@ export default function App() {
                             <span className="truncate">{preset.name}</span>
                           </button>
                           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            {isSelected && <Check className="w-3 h-3 text-white" />}
+                            {isSelected && <Check className="w-3 h-3" />}
                             <button
                               type="button"
                               onClick={(e) => handleDeleteCustomPreset(preset.id, e)}
@@ -4983,7 +4982,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => handleRegisterCustomPreset(newPresetNameInput)}
-                    className="px-2 py-1 bg-[var(--accent)] text-white text-[9px] font-bold uppercase transition-colors cursor-pointer"
+                    className={`px-2 py-1 ${highlightClasses.bg} ${highlightClasses.onBg} text-[9px] font-bold uppercase transition-colors cursor-pointer`}
                   >
                     {t('Save')}
                   </button>
@@ -5101,11 +5100,7 @@ export default function App() {
                 onClick={() => handleToggleColorScope('theme')}
                 className={`flex-1 py-1.5 px-2 transition-colors uppercase flex items-center justify-center gap-1.5 cursor-pointer ${
                   colorScope === 'theme'
-                    ? (appTheme === 'mocha'
-                        ? 'bg-[#C48A58] text-white font-bold'
-                        : (appTheme === 'light'
-                            ? 'bg-[var(--accent)] !text-white force-white-text'
-                            : 'bg-[var(--accent)] text-white'))
+                    ? `${highlightClasses.bg} ${highlightClasses.onBg} font-bold`
                     : (appTheme === 'mocha'
                       ? 'bg-[#EDE4D3] text-[#5C4C3E] hover:text-[#2B2017] hover:bg-[#F5EFE6]'
                       : (appTheme === 'light'
@@ -5115,7 +5110,7 @@ export default function App() {
                           : 'bg-[#121214] text-gray-500 hover:text-gray-300')))
                 }`}
               >
-                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: colorScope === 'theme' && appTheme === 'light' ? '#FFFFFF' : currentThemeObj.dotColor }} />
+                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: colorScope === 'theme' && appTheme === 'colors' ? '#0A0B0D' : (colorScope === 'theme' && appTheme === 'light' ? '#FFFFFF' : currentThemeObj.dotColor) }} />
                 {t('Per Theme')}
               </button>
               <button
@@ -5123,11 +5118,7 @@ export default function App() {
                 onClick={() => handleToggleColorScope('common')}
                 className={`flex-1 py-1.5 px-2 transition-colors uppercase flex items-center justify-center gap-1.5 cursor-pointer ${
                   colorScope === 'common'
-                    ? (appTheme === 'mocha'
-                        ? 'bg-[#C48A58] text-white font-bold'
-                        : (appTheme === 'light'
-                            ? 'bg-[var(--accent)] !text-white force-white-text'
-                            : 'bg-[var(--accent)] text-white'))
+                    ? `${highlightClasses.bg} ${highlightClasses.onBg} font-bold`
                     : (appTheme === 'mocha'
                       ? 'bg-[#EDE4D3] text-[#5C4C3E] hover:text-[#2B2017] hover:bg-[#F5EFE6]'
                       : (appTheme === 'light'
@@ -5206,7 +5197,7 @@ export default function App() {
             </div>
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap gap-1.5">
-                {['#D95430', '#26262B', '#050505', '#942222', '#52525B', '#475569', '#355E42', '#7A5026'].map((color) => (
+                {['#D95430', '#26262B', '#050505', '#6D0303', '#52525B', '#475569', '#355E42', '#7A5026'].map((color) => (
                   <button
                     key={color}
                     onClick={() => updateColorSetting({ characterColor: color })}
@@ -5332,7 +5323,7 @@ export default function App() {
                 }}
                 className={`h-6 border transition-all text-[8px] font-bold uppercase ${
                   soundType === type 
-                  ? `${highlightClasses.bg} ${highlightClasses.border} ${appTheme === 'light' ? '!text-white force-white-text' : (appTheme === 'red' ? 'text-white' : 'text-[#121214]')}` 
+                  ? `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}` 
                   : (appTheme === 'light' ? 'bg-gray-200 border-gray-200 text-gray-600 hover:bg-gray-300 hover:border-gray-300' : 'bg-[#2A2A30] border-[#323238] text-gray-500 hover:border-[#424248] hover:text-gray-300')
                 }`}
               >
@@ -5373,7 +5364,7 @@ export default function App() {
       isBgmSettingOpen,
       setIsBgmSettingOpen,
       !isBgmSettingOpen && isBgmPlaying ? (
-        <span className={`text-[8px] font-mono font-bold ${appTheme === 'red' ? 'text-[#E04545] bg-[#942222]/20 border-[#9E3737]/60' : 'text-emerald-400 bg-emerald-400/10 border-emerald-400/30'} px-1.5 py-0.5 border leading-none`}>
+        <span className={`text-[8px] font-mono font-bold ${appTheme === 'red' ? 'text-[#E04545] bg-[#942222]/20 border-[#9E3737]/60' : (appTheme === 'colors' ? 'text-[#6D84A3] bg-[#6D84A3]/15 border-[#6D84A3]/40' : (appTheme === 'black' ? 'text-white bg-white/15 border-white/40' : 'text-emerald-400 bg-emerald-400/10 border-emerald-400/30'))} px-1.5 py-0.5 border leading-none`}>
           PLAYING
         </span>
       ) : null,
@@ -5431,12 +5422,12 @@ export default function App() {
                             ? 'bg-gray-800 border-gray-800 text-white force-white-text' 
                             : 'bg-white border-gray-400 hover:border-gray-600 text-gray-800 hover:bg-gray-50')
                         : (isBgmPlaying 
-                            ? `${highlightClasses.bg} ${highlightClasses.border} ${appTheme === 'red' ? 'text-white' : 'text-[#121214]'}` 
+                            ? `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}` 
                             : 'bg-[#1a1a1e] border-[#4A4A52] hover:border-gray-300 hover:bg-[#323238] text-white')))
                 }`}
                 title={isBgmPlaying ? t('Pause') : t('Play')}
               >
-                {isBgmPlaying ? <Pause className="w-4 h-4 text-white force-white-text" /> : <Play className="w-4 h-4 ml-0.5" />}
+                {isBgmPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
               </button>
 
               <button 
@@ -5503,7 +5494,7 @@ export default function App() {
                         ? 'bg-[#D95430] text-white force-white-text border border-white/40' 
                         : (appTheme === 'light' 
                           ? 'bg-gray-800 text-white force-white-text border border-white/40' 
-                          : `${highlightClasses.bg} ${appTheme === 'red' ? 'text-white' : 'text-[#121214]'}`))
+                          : `${highlightClasses.bg} ${highlightClasses.onBg}`))
                   }`}>1</span>
                 )}
               </button>
@@ -5529,8 +5520,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <div className="flex justify-between items-center">
+          <div className="pt-1">
+            <div className="flex justify-between items-center mb-1">
               <span className={`text-[10px] font-mono uppercase font-bold tracking-widest ${appTheme === 'mocha' ? 'text-[#483A2E]' : (appTheme === 'light' ? 'text-gray-700' : 'text-gray-300')}`}>{t('BGM Volume')}</span>
               <span className={`text-[8px] font-mono ${appTheme === 'mocha' ? 'text-[#7C6C5C]' : 'text-gray-400'}`}>{Math.round(bgmVolume * 100)}%</span>
             </div>
@@ -5587,7 +5578,11 @@ export default function App() {
                           ? 'bg-[#555555] !text-white force-white-text font-bold'
                           : (appTheme === 'red'
                             ? 'bg-[#942222] text-white force-white-text font-bold'
-                            : 'bg-[#323238] text-white font-bold'))))
+                            : (appTheme === 'colors'
+                              ? 'bg-[#6D84A3] text-[#0A0B0D] font-bold'
+                              : (appTheme === 'black'
+                                ? 'bg-white text-black font-bold'
+                                : 'bg-[#323238] text-white font-bold'))))))
                   : (appTheme === 'mocha'
                       ? 'bg-[#EDE4D3] text-[#5C4C3E] hover:text-[#2B2017] hover:bg-[#F5EFE6]'
                       : (appTheme === 'peper'
@@ -5613,7 +5608,11 @@ export default function App() {
                           ? 'bg-[#555555] !text-white force-white-text font-bold'
                           : (appTheme === 'red'
                             ? 'bg-[#942222] text-white force-white-text font-bold'
-                            : 'bg-[#323238] text-white font-bold'))))
+                            : (appTheme === 'colors'
+                              ? 'bg-[#6D84A3] text-[#0A0B0D] font-bold'
+                              : (appTheme === 'black'
+                                ? 'bg-white text-black font-bold'
+                                : 'bg-[#323238] text-white font-bold'))))))
                   : (appTheme === 'mocha'
                       ? 'bg-[#EDE4D3] text-[#5C4C3E] hover:text-[#2B2017] hover:bg-[#F5EFE6]'
                       : (appTheme === 'peper'
@@ -6148,7 +6147,7 @@ export default function App() {
   return (
     <div 
       className="relative h-screen w-full overflow-hidden bg-[#121214] text-[#E1E1E6] font-sans"
-      style={{ '--accent': appTheme === 'peper' ? '#D95430' : (appTheme === 'mocha' ? '#C48A58' : (appTheme === 'red' ? '#942222' : (appTheme === 'light' ? '#555555' : accentColor))) } as React.CSSProperties}
+      style={{ '--accent': appTheme === 'peper' ? '#D95430' : (appTheme === 'mocha' ? '#C48A58' : (appTheme === 'red' ? '#942222' : (appTheme === 'light' ? '#555555' : (appTheme === 'colors' ? '#6D84A3' : (appTheme === 'black' ? '#FFFFFF' : accentColor))))) } as React.CSSProperties}
     >
       {/* Sidebar Overlay (GPU transform slide — keeps 3D Canvas at fixed full viewport size with zero WebGL resize) */}
       <div
@@ -6179,7 +6178,7 @@ export default function App() {
                 {/* Head */}
                 <rect x="9" y="2" width="6" height="6" />
                 {/* Eye */}
-                <rect x="10" y="4" width="4" height="1.5" fill="white" />
+                <rect x="10" y="4" width="4" height="1.5" fill={appTheme === 'black' ? '#000000' : (appTheme === 'colors' ? '#0A0B0D' : 'white')} />
                 {/* Body */}
                 <rect x="7" y="9" width="10" height="7" />
                 {/* Left Arm */}
@@ -6247,9 +6246,9 @@ export default function App() {
         >
           <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute">
             {sidebarPosition === 'left' ? (
-               isSidebarOpen ? <ChevronLeft className="w-4 h-4 text-white" /> : <ChevronRight className="w-4 h-4 text-white" />
+               isSidebarOpen ? <ChevronLeft className={`w-4 h-4 ${appTheme === 'black' ? 'text-black' : (appTheme === 'colors' ? 'text-[#0A0B0D]' : 'text-white')}`} /> : <ChevronRight className={`w-4 h-4 ${appTheme === 'black' ? 'text-black' : (appTheme === 'colors' ? 'text-[#0A0B0D]' : 'text-white')}`} />
             ) : (
-               isSidebarOpen ? <ChevronRight className="w-4 h-4 text-white" /> : <ChevronLeft className="w-4 h-4 text-white" />
+               isSidebarOpen ? <ChevronRight className={`w-4 h-4 ${appTheme === 'black' ? 'text-black' : (appTheme === 'colors' ? 'text-[#0A0B0D]' : 'text-white')}`} /> : <ChevronLeft className={`w-4 h-4 ${appTheme === 'black' ? 'text-black' : (appTheme === 'colors' ? 'text-[#0A0B0D]' : 'text-white')}`} />
             )}
           </div>
         </div>
@@ -6282,14 +6281,14 @@ export default function App() {
             >
               <div className={`p-1 border transition-colors ${
                 isHUDControlsVisible && hudPanelTab === 'formation' 
-                  ? (appTheme === 'mocha' ? 'bg-[#C48A58] border-2 border-[#C48A58] text-white shadow-sm' : (appTheme === 'light' ? 'bg-gray-700 border-gray-700 text-[#ffffff]' : 'bg-gray-300 border-gray-300 text-[#121214]')) 
+                  ? (appTheme === 'mocha' ? 'bg-[#C48A58] border-2 border-[#C48A58] text-white shadow-sm' : (appTheme === 'light' ? 'bg-gray-700 border-gray-700 text-[#ffffff]' : (appTheme === 'colors' ? 'bg-[#6D84A3] border-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white border-white text-black' : 'bg-gray-300 border-gray-300 text-[#121214]')))) 
                   : (appTheme === 'mocha' ? 'border-2 border-[#524032] bg-[#1F1813] text-[#EDE4D3] group-hover:border-[#7C6552]' : 'border-[#323238] text-gray-400')
               }`}>
                 <SlidersHorizontal className="w-3.5 h-3.5" />
               </div>
               <span className={`text-[10px] uppercase font-bold tracking-widest transition-colors ${
                 isHUDControlsVisible && hudPanelTab === 'formation' 
-                  ? (appTheme === 'mocha' ? 'text-[#C48A58] font-black' : (appTheme === 'light' ? 'text-gray-700' : 'text-gray-300')) 
+                  ? (appTheme === 'mocha' ? 'text-[#C48A58] font-black' : (appTheme === 'light' ? 'text-gray-700' : (appTheme === 'colors' ? 'text-[#8DA4C2]' : (appTheme === 'black' ? 'text-white' : 'text-gray-300')))) 
                   : (appTheme === 'mocha' ? 'text-[#EDE4D3] group-hover:text-white' : 'text-gray-400')
               }`}>{t('Formation')}</span>
             </button>
@@ -6306,14 +6305,14 @@ export default function App() {
             >
               <div className={`p-1 border transition-colors ${
                 isHUDControlsVisible && hudPanelTab === 'shadow' 
-                  ? (appTheme === 'mocha' ? 'bg-[#C48A58] border-2 border-[#C48A58] text-white shadow-sm' : (appTheme === 'light' ? 'bg-gray-700 border-gray-700 text-[#ffffff]' : 'bg-gray-300 border-gray-300 text-[#121214]')) 
+                  ? (appTheme === 'mocha' ? 'bg-[#C48A58] border-2 border-[#C48A58] text-white shadow-sm' : (appTheme === 'light' ? 'bg-gray-700 border-gray-700 text-[#ffffff]' : (appTheme === 'colors' ? 'bg-[#6D84A3] border-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white border-white text-black' : 'bg-gray-300 border-gray-300 text-[#121214]')))) 
                   : (appTheme === 'mocha' ? 'border-2 border-[#524032] bg-[#1F1813] text-[#EDE4D3] group-hover:border-[#7C6552]' : 'border-[#323238] text-gray-400')
               }`}>
                 <Layers className="w-3.5 h-3.5" />
               </div>
               <span className={`text-[10px] uppercase font-bold tracking-widest transition-colors ${
                 isHUDControlsVisible && hudPanelTab === 'shadow' 
-                  ? (appTheme === 'mocha' ? 'text-[#C48A58] font-black' : (appTheme === 'light' ? 'text-gray-700' : 'text-gray-300')) 
+                  ? (appTheme === 'mocha' ? 'text-[#C48A58] font-black' : (appTheme === 'light' ? 'text-gray-700' : (appTheme === 'colors' ? 'text-[#8DA4C2]' : (appTheme === 'black' ? 'text-white' : 'text-gray-300')))) 
                   : (appTheme === 'mocha' ? 'text-[#EDE4D3] group-hover:text-white' : 'text-gray-400')
               }`}>{t('Shadow')}</span>
             </button>
@@ -6330,14 +6329,14 @@ export default function App() {
             >
               <div className={`p-1 border transition-colors ${
                 isHUDControlsVisible && hudPanelTab === 'display' 
-                  ? (appTheme === 'mocha' ? 'bg-[#C48A58] border-2 border-[#C48A58] text-white shadow-sm' : (appTheme === 'light' ? 'bg-gray-700 border-gray-700 text-[#ffffff]' : 'bg-gray-300 border-gray-300 text-[#121214]')) 
+                  ? (appTheme === 'mocha' ? 'bg-[#C48A58] border-2 border-[#C48A58] text-white shadow-sm' : (appTheme === 'light' ? 'bg-gray-700 border-gray-700 text-[#ffffff]' : (appTheme === 'colors' ? 'bg-[#6D84A3] border-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white border-white text-black' : 'bg-gray-300 border-gray-300 text-[#121214]')))) 
                   : (appTheme === 'mocha' ? 'border-2 border-[#524032] bg-[#1F1813] text-[#EDE4D3] group-hover:border-[#7C6552]' : 'border-[#323238] text-gray-400')
               }`}>
                 <Monitor className="w-3.5 h-3.5" />
               </div>
               <span className={`text-[10px] uppercase font-bold tracking-widest transition-colors ${
                 isHUDControlsVisible && hudPanelTab === 'display' 
-                  ? (appTheme === 'mocha' ? 'text-[#C48A58] font-black' : (appTheme === 'light' ? 'text-gray-700' : 'text-gray-300')) 
+                  ? (appTheme === 'mocha' ? 'text-[#C48A58] font-black' : (appTheme === 'light' ? 'text-gray-700' : (appTheme === 'colors' ? 'text-[#8DA4C2]' : (appTheme === 'black' ? 'text-white' : 'text-gray-300')))) 
                   : (appTheme === 'mocha' ? 'text-[#EDE4D3] group-hover:text-white' : 'text-gray-400')
               }`}>{t('Display')}</span>
             </button>
@@ -6360,7 +6359,7 @@ export default function App() {
                   characterModel === 'block'
                     ? (appTheme === 'mocha'
                         ? 'bg-[#EDE4D3] text-[#1F1813]'
-                        : (appTheme === 'light' ? 'bg-gray-600 text-[#ffffff]' : 'bg-gray-600 text-white'))
+                        : (appTheme === 'light' ? 'bg-gray-600 text-[#ffffff]' : (appTheme === 'colors' ? 'bg-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white text-black' : 'bg-gray-600 text-white'))))
                     : (appTheme === 'mocha'
                         ? 'text-[#A59281] hover:text-[#EDE4D3] hover:bg-[#362A21]'
                         : 'text-gray-400 hover:text-white hover:bg-[#323238]')
@@ -6376,7 +6375,7 @@ export default function App() {
                   characterModel === 'human'
                     ? (appTheme === 'mocha'
                         ? 'bg-[#EDE4D3] text-[#1F1813]'
-                        : (appTheme === 'light' ? 'bg-gray-600 text-[#ffffff]' : 'bg-gray-600 text-white'))
+                        : (appTheme === 'light' ? 'bg-gray-600 text-[#ffffff]' : (appTheme === 'colors' ? 'bg-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white text-black' : 'bg-gray-600 text-white'))))
                     : (appTheme === 'mocha'
                         ? 'text-[#A59281] hover:text-[#EDE4D3] hover:bg-[#362A21]'
                         : 'text-gray-400 hover:text-white hover:bg-[#323238]')
@@ -6399,7 +6398,7 @@ export default function App() {
                   title={t('Select Theme & Color Preset')}
                 >
                   <span 
-                    className="w-2.5 h-2.5 rounded-full flex-shrink-0 border border-black/20" 
+                    className={`w-2.5 h-2.5 rounded-full flex-shrink-0 border ${appTheme === 'light' || appTheme === 'peper' || appTheme === 'mocha' ? 'border-black/20' : 'border-white/25'}`} 
                     style={{ backgroundColor: currentThemeObj.dotColor }} 
                   />
                   <span className="leading-none max-w-[85px] truncate">
@@ -6515,7 +6514,7 @@ export default function App() {
                                         ? 'bg-[#D95430] text-white force-white-text font-bold'
                                         : (appTheme === 'light'
                                           ? 'bg-gray-200 text-gray-900 font-bold'
-                                          : 'bg-[var(--accent)] text-white font-bold')))
+                                          : `${highlightClasses.bg} ${highlightClasses.onBg} font-bold`)))
                                   : (appTheme === 'mocha'
                                       ? 'text-[#483A2E] hover:text-[#1F1813] hover:bg-[#DDD4C5]'
                                       : (appTheme === 'peper'
@@ -6526,7 +6525,7 @@ export default function App() {
                               }`}
                             >
                               <div className="flex items-center gap-2.5">
-                                <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 border border-black/20" style={{ backgroundColor: th.dotColor }} />
+                                <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 border ${isSelected && appTheme === 'colors' ? 'border-[#0A0B0D]/40' : (appTheme === 'light' || appTheme === 'peper' || appTheme === 'mocha' ? 'border-black/20' : 'border-white/25')}`} style={{ backgroundColor: th.dotColor }} />
                                 <span className="font-bold tracking-wider">{th.label}</span>
                               </div>
                               {isSelected && <Check className={`w-3.5 h-3.5 flex-shrink-0 ${appTheme === 'mocha' || appTheme === 'peper' ? 'text-white force-white-text' : ''}`} />}
@@ -6577,7 +6576,7 @@ export default function App() {
                                         ? 'bg-[#D95430] text-white force-white-text font-bold'
                                         : (appTheme === 'light'
                                           ? 'bg-gray-200 text-gray-900 font-bold'
-                                          : 'bg-[var(--accent)] text-white font-bold')))
+                                          : `${highlightClasses.bg} ${highlightClasses.onBg} font-bold`)))
                                   : (appTheme === 'mocha'
                                       ? 'text-[#483A2E] hover:text-[#1F1813] hover:bg-[#DDD4C5]'
                                       : (appTheme === 'peper'
@@ -6594,8 +6593,8 @@ export default function App() {
                               <div className="flex items-center gap-1.5">
                                 <span className={`text-[8px] font-mono ${
                                   isSelected 
-                                    ? (appTheme === 'mocha' || appTheme === 'peper' ? 'text-white/90 force-white-text' : (appTheme === 'light' ? 'text-gray-700' : 'text-white/80')) 
-                                    : (appTheme === 'mocha' || appTheme === 'peper' || appTheme === 'light' ? 'text-gray-500' : 'text-gray-500')
+                                    ? (appTheme === 'mocha' || appTheme === 'peper' ? 'text-white/90 force-white-text' : (appTheme === 'light' ? 'text-gray-700' : (appTheme === 'black' ? 'text-black/75' : (appTheme === 'colors' ? 'text-[#0A0B0D]/80' : 'text-white/80')))) 
+                                    : 'text-gray-500'
                                 }`}>
                                   {preset.characterColor.toUpperCase()}
                                 </span>
@@ -6639,7 +6638,7 @@ export default function App() {
                                           ? 'bg-[#D95430] text-white force-white-text font-bold'
                                           : (appTheme === 'light'
                                             ? 'bg-gray-200 text-gray-900 font-bold'
-                                            : 'bg-[var(--accent)] text-white font-bold')))
+                                            : `${highlightClasses.bg} ${highlightClasses.onBg} font-bold`)))
                                     : (appTheme === 'mocha'
                                         ? 'text-[#483A2E] hover:text-[#1F1813] hover:bg-[#DDD4C5]'
                                         : (appTheme === 'peper'
@@ -6712,7 +6711,7 @@ export default function App() {
                   onClick={() => setAppLanguage('en')}
                   className={`px-2.5 h-full text-[10px] uppercase font-bold transition-colors cursor-pointer ${
                     appLanguage === 'en' 
-                      ? (appTheme === 'mocha' ? 'bg-[#EDE4D3] text-[#1F1813]' : 'bg-gray-600 text-white')
+                      ? (appTheme === 'mocha' ? 'bg-[#EDE4D3] text-[#1F1813]' : (appTheme === 'colors' ? 'bg-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white text-black' : 'bg-gray-600 text-white')))
                       : (appTheme === 'mocha' ? 'text-[#A59281] hover:text-[#EDE4D3] hover:bg-[#362A21]' : 'text-gray-400 hover:text-white hover:bg-[#323238]')
                   }`}
                 >
@@ -6723,7 +6722,7 @@ export default function App() {
                   onClick={() => setAppLanguage('ja')}
                   className={`px-2.5 h-full text-[10px] uppercase font-bold transition-colors cursor-pointer ${
                     appLanguage === 'ja' 
-                      ? (appTheme === 'mocha' ? 'bg-[#EDE4D3] text-[#1F1813]' : 'bg-gray-600 text-white')
+                      ? (appTheme === 'mocha' ? 'bg-[#EDE4D3] text-[#1F1813]' : (appTheme === 'colors' ? 'bg-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white text-black' : 'bg-gray-600 text-white')))
                       : (appTheme === 'mocha' ? 'text-[#A59281] hover:text-[#EDE4D3] hover:bg-[#362A21]' : 'text-gray-400 hover:text-white hover:bg-[#323238]')
                   }`}
                 >
@@ -6898,7 +6897,7 @@ export default function App() {
                            onClick={() => setFormationType(id as any)}
                            className={`p-1.5 transition-all drop-shadow-md rounded cursor-pointer ${ 
                              formationType === id 
-                               ? (appTheme === 'mocha' ? 'bg-[#C48A58] text-white font-bold border border-[#C48A58] shadow-sm' : 'bg-gray-500 text-white')
+                               ? (appTheme === 'mocha' ? 'bg-[#C48A58] text-white font-bold border border-[#C48A58] shadow-sm' : (appTheme === 'colors' ? 'bg-[#6D84A3] text-[#0A0B0D] font-bold' : (appTheme === 'black' ? 'bg-white text-black font-bold' : 'bg-gray-500 text-white')))
                                : (appTheme === 'mocha' 
                                    ? 'bg-[#2A2019] text-[#A59281] hover:text-[#EDE4D3] hover:bg-[#382B22] border border-[#524032]' 
                                    : (appTheme === 'light' || appTheme === 'peper' ? 'text-gray-800 bg-white/50 hover:bg-white/80' : 'text-gray-300 bg-[#121214]/50 hover:bg-[#121214]/80'))

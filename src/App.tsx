@@ -22,6 +22,23 @@ import { AudioDB, StoredTrack } from './lib/audioDb';
 
 const STORAGE_KEY = 'voxelpose_pro_settings';
 
+const normalizeDefaultMotionOverrides = (
+  raw: Record<string, MotionPreset>
+): Record<string, MotionPreset> => {
+  const next: Record<string, MotionPreset> = {};
+  Object.entries(raw).forEach(([key, preset]) => {
+    if (!preset || typeof preset !== 'object') return;
+    let normalizedName = preset.name;
+    if (key === 'default-ring-run' && preset.name === 'リング疾走') {
+      normalizedName = 'RING RUN';
+    } else if (key === 'default-squat-loop' && preset.name === '屈伸ループ') {
+      normalizedName = 'SQUAT LOOP';
+    }
+    next[key] = { ...preset, name: normalizedName };
+  });
+  return next;
+};
+
 interface SampleTrack {
   id: string;
   name: string;
@@ -929,7 +946,9 @@ export default function App() {
       const saved = localStorage.getItem(`${STORAGE_KEY}_defaultMotionOverrides`);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return normalizeDefaultMotionOverrides(parsed);
+        }
       }
     } catch (e) {}
     return {};
@@ -1441,6 +1460,7 @@ export default function App() {
       'SQUAT LOOP': '屈伸ループ',
       'SLOW SHOWCASE': 'ゆったり鑑賞',
       'GROUP EXERCISE': '集団体操',
+      'GROUP EXERCISE II': '集団体操 Ⅱ',
       'Flip L/R': '左右反転',
       'Duplicate Pose': 'ポーズを複製',
       'Loop Target': 'リピート対象',
@@ -1679,7 +1699,7 @@ export default function App() {
         }
         if (Array.isArray(data.customMotionPresets)) setCustomMotionPresets(data.customMotionPresets);
         if (data.defaultMotionOverrides && typeof data.defaultMotionOverrides === 'object' && !Array.isArray(data.defaultMotionOverrides)) {
-          setDefaultMotionOverrides(data.defaultMotionOverrides);
+          setDefaultMotionOverrides(normalizeDefaultMotionOverrides(data.defaultMotionOverrides));
         }
         if (data.activeMotionPresetId !== undefined) setActiveMotionPresetId(data.activeMotionPresetId);
         if (data.isJointLimitEnabled !== undefined) setIsJointLimitEnabled(data.isJointLimitEnabled);

@@ -51,6 +51,7 @@ export interface MotionPreset {
   personElevation?: number;
   modelFacingMode: ModelFacingMode;
   modelFacingAngle?: number;
+  isModelAutoSpin?: boolean;
   modelSpinSpeed?: number;
   isSlowRotate: boolean;
   rotateSpeed: number;

@@ -30,21 +30,6 @@ interface SampleTrack {
 
 const SAMPLE_TRACKS: SampleTrack[] = [
   {
-    id: 'sample-midnight-promenade',
-    name: 'Midnight Promenade',
-    url: './assets/aistudio/Midnight_Promenade_872f0e45.mp3',
-  },
-  {
-    id: 'sample-arrival-grand-plaza',
-    name: 'Arrival at the Grand Plaza',
-    url: './assets/aistudio/Arrival_at_the_Grand_Plaza_40a578b5.mp3',
-  },
-  {
-    id: 'sample-velvet-curtains-rise',
-    name: 'The Velvet Curtains Rise',
-    url: './assets/aistudio/The_Velvet_Curtains_Rise_3a4053b9.mp3',
-  },
-  {
     id: 'sample-after-the-last-call',
     name: 'After the Last Call',
     url: './assets/aistudio/After_the_Last_Call_bf68d5a2.mp3',
@@ -53,6 +38,21 @@ const SAMPLE_TRACKS: SampleTrack[] = [
     id: 'sample-last-train-alexanderplatz',
     name: 'Last Train to Alexanderplatz',
     url: './assets/aistudio/Last_Train_to_Alexanderplatz_46f23361.mp3',
+  },
+  {
+    id: 'sample-seven-miles-above',
+    name: 'Seven Miles Above',
+    url: './assets/aistudio/Seven_Miles_Above_8a6d6bfb.mp3',
+  },
+  {
+    id: 'sample-clear-morning-tide',
+    name: 'Clear Morning Tide',
+    url: './assets/aistudio/Clear_Morning_Tide_cceb7ac8.mp3',
+  },
+  {
+    id: 'sample-slow-glide-to-dawn',
+    name: 'Slow Glide to Dawn',
+    url: './assets/aistudio/Slow_Glide_to_Dawn_7c565bfd.mp3',
   },
   {
     id: 'sample-outfoxing',
@@ -1057,7 +1057,12 @@ export default function App() {
   });
   const [modelFacingMode, setModelFacingMode] = useState<ModelFacingMode>(() => {
     const saved = localStorage.getItem(`${STORAGE_KEY}_modelFacingMode`);
-    return saved === 'orbit' || saved === 'outward' || saved === 'inward' || saved === 'spin' ? saved : 'front';
+    return saved === 'orbit' || saved === 'outward' || saved === 'inward' ? saved : 'front';
+  });
+  const [isModelAutoSpin, setIsModelAutoSpin] = useState<boolean>(() => {
+    const savedSpin = localStorage.getItem(`${STORAGE_KEY}_isModelAutoSpin`);
+    if (savedSpin !== null) return savedSpin === 'true';
+    return localStorage.getItem(`${STORAGE_KEY}_modelFacingMode`) === 'spin';
   });
   const [modelSpinSpeed, setModelSpinSpeed] = useState<number>(() => {
     const saved = parseFloat(localStorage.getItem(`${STORAGE_KEY}_modelSpinSpeed`) || '1.0');
@@ -1071,7 +1076,6 @@ export default function App() {
   const [autoCameraMaxDistance, setAutoCameraMaxDistance] = useState(() => parseFloat(localStorage.getItem(`${STORAGE_KEY}_autoCameraMaxDistance`) || '16'));
   const [autoCameraReverse, setAutoCameraReverse] = useState(() => localStorage.getItem(`${STORAGE_KEY}_autoCameraReverse`) === 'true');
   const [isPoseSettingOpen, setIsPoseSettingOpen] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isPoseSettingOpen`) !== 'false');
-  const [isAdvancedOptionsOpen, setIsAdvancedOptionsOpen] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isAdvancedOptionsOpen`) !== 'false');
   const [isPoseLibraryOpen, setIsPoseLibraryOpen] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isPoseLibraryOpen`) !== 'false');
   const [isEffectSettingOpen, setIsEffectSettingOpen] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isEffectSettingOpen`) !== 'false');
   const [isBgmSettingOpen, setIsBgmSettingOpen] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isBgmSettingOpen`) !== 'false');
@@ -1357,6 +1361,7 @@ export default function App() {
       'Orbit': '回転方向',
       'Out': '外向き',
       'In': '内向き',
+      'Model Auto Spin': 'モデルの自動回転',
       'Spin': '自動回転',
       'Spin Speed': '回転速度',
       'Reset Speed': '速度リセット',
@@ -1544,6 +1549,7 @@ export default function App() {
     localStorage.setItem(`${STORAGE_KEY}_isAutoFormation`, isAutoFormation.toString());
     localStorage.setItem(`${STORAGE_KEY}_autoFormationInterval`, autoFormationInterval.toString());
     localStorage.setItem(`${STORAGE_KEY}_modelFacingMode`, modelFacingMode);
+    localStorage.setItem(`${STORAGE_KEY}_isModelAutoSpin`, isModelAutoSpin.toString());
     localStorage.setItem(`${STORAGE_KEY}_modelSpinSpeed`, modelSpinSpeed.toString());
     localStorage.setItem(`${STORAGE_KEY}_isRandomFormation`, isRandomFormation.toString());
     localStorage.setItem(`${STORAGE_KEY}_autoCameraSpeed`, autoCameraSpeed.toString());
@@ -1553,7 +1559,6 @@ export default function App() {
     localStorage.setItem(`${STORAGE_KEY}_autoCameraMaxDistance`, autoCameraMaxDistance.toString());
     localStorage.setItem(`${STORAGE_KEY}_autoCameraReverse`, autoCameraReverse.toString());
     localStorage.setItem(`${STORAGE_KEY}_isPoseSettingOpen`, isPoseSettingOpen.toString());
-    localStorage.setItem(`${STORAGE_KEY}_isAdvancedOptionsOpen`, isAdvancedOptionsOpen.toString());
     localStorage.setItem(`${STORAGE_KEY}_isPoseLibraryOpen`, isPoseLibraryOpen.toString());
     localStorage.setItem(`${STORAGE_KEY}_isEffectSettingOpen`, isEffectSettingOpen.toString());
     localStorage.setItem(`${STORAGE_KEY}_isBgmSettingOpen`, isBgmSettingOpen.toString());
@@ -1580,7 +1585,7 @@ export default function App() {
     localStorage.setItem(`${STORAGE_KEY}_shadowBlur`, shadowBlur.toString());
     localStorage.setItem(`${STORAGE_KEY}_shadowLength`, shadowLength.toString());
     localStorage.setItem(`${STORAGE_KEY}_characterModel`, characterModel);
-  }, [poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, personElevation, characterModel, isAutoCycle, isRandomCycle, motionSync, motionSharpness, customMotionPresets, defaultMotionOverrides, activeMotionPresetId, isJointLimitEnabled, isMirrorAlternate, cyclePoseIds, cycleFilterMode, isSlowRotate, isAutoTurnSync, rotateSpeed, cycleSpeed, customBgColor, soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, autoFormationInterval, modelFacingMode, modelSpinSpeed, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, isPoseSettingOpen, isAdvancedOptionsOpen, isPoseLibraryOpen, isEffectSettingOpen, isBgmSettingOpen, isPlaylistSectionOpen, visualSectionOrder, soundSectionOrder, accentColor, characterColor, savedCustomCharacterColor, savedCustomBgColor, colorScope, themeColors, commonColors, isColorSettingsOpen, isSidebarOpen, sidebarPosition, sidebarWidth, appLanguage, appTheme, isHUDControlsVisible, hudOpacity, shadowOpacity, shadowAngle, shadowBlur, shadowLength]);
+  }, [poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, personElevation, characterModel, isAutoCycle, isRandomCycle, motionSync, motionSharpness, customMotionPresets, defaultMotionOverrides, activeMotionPresetId, isJointLimitEnabled, isMirrorAlternate, cyclePoseIds, cycleFilterMode, isSlowRotate, isAutoTurnSync, rotateSpeed, cycleSpeed, customBgColor, soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, autoFormationInterval, modelFacingMode, isModelAutoSpin, modelSpinSpeed, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, isPoseSettingOpen, isPoseLibraryOpen, isEffectSettingOpen, isBgmSettingOpen, isPlaylistSectionOpen, visualSectionOrder, soundSectionOrder, accentColor, characterColor, savedCustomCharacterColor, savedCustomBgColor, colorScope, themeColors, commonColors, isColorSettingsOpen, isSidebarOpen, sidebarPosition, sidebarWidth, appLanguage, appTheme, isHUDControlsVisible, hudOpacity, shadowOpacity, shadowAngle, shadowBlur, shadowLength]);
 
   // Sync sound manager state
   useEffect(() => {
@@ -1611,7 +1616,7 @@ export default function App() {
   const exportSettings = async () => {
     const data = {
       poses, poseId, themeId, formationLevel, formationType, formationSpacing, personScale, personElevation, characterModel, isAutoCycle, isRandomCycle, motionSync, motionSharpness, isJointLimitEnabled, isMirrorAlternate, cyclePoseIds, cycleFilterMode, isSlowRotate, isAutoTurnSync, rotateSpeed, cycleSpeed, customBgColor,
-      soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, autoFormationInterval, modelFacingMode, modelSpinSpeed, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, accentColor,
+      soundType, sfxVolume, bgmVolume, isSfxMuted, isAutoCamera, isAutoFormation, autoFormationInterval, modelFacingMode, isModelAutoSpin, modelSpinSpeed, isRandomFormation, autoCameraSpeed, autoCameraMinHeight, autoCameraMaxHeight, autoCameraMinDistance, autoCameraMaxDistance, autoCameraReverse, accentColor,
       characterColor, savedCustomCharacterColor, savedCustomBgColor, colorScope, themeColors, commonColors, isColorSettingsOpen, isPoseSettingOpen, isPoseLibraryOpen, isEffectSettingOpen, isBgmSettingOpen, isPlaylistSectionOpen, visualSectionOrder, soundSectionOrder, isSidebarOpen, sidebarPosition, sidebarWidth, isHUDControlsVisible, hudOpacity, shadowOpacity, shadowAngle, shadowBlur, shadowLength,
       playlists, activePlaylistId, isPlaylistExpanded,
       customColorPresets, activePresetId,
@@ -1695,8 +1700,15 @@ export default function App() {
         if (typeof data.autoFormationInterval === 'number' && isFinite(data.autoFormationInterval)) {
           setAutoFormationInterval(Math.min(30, Math.max(0.5, data.autoFormationInterval)));
         }
-        if (data.modelFacingMode === 'front' || data.modelFacingMode === 'orbit' || data.modelFacingMode === 'outward' || data.modelFacingMode === 'inward' || data.modelFacingMode === 'spin') {
+        if (data.modelFacingMode === 'front' || data.modelFacingMode === 'orbit' || data.modelFacingMode === 'outward' || data.modelFacingMode === 'inward') {
           setModelFacingMode(data.modelFacingMode);
+        } else if (data.modelFacingMode === 'spin') {
+          setModelFacingMode('front');
+        }
+        if (typeof data.isModelAutoSpin === 'boolean') {
+          setIsModelAutoSpin(data.isModelAutoSpin);
+        } else if (data.modelFacingMode === 'spin') {
+          setIsModelAutoSpin(true);
         }
         if (typeof data.modelSpinSpeed === 'number' && isFinite(data.modelSpinSpeed)) {
           setModelSpinSpeed(Math.max(0.1, Math.min(10, data.modelSpinSpeed)));
@@ -2015,7 +2027,8 @@ export default function App() {
       activeMotionPreset.formationLevel !== formationLevel ||
       activeMotionPreset.formationSpacing !== formationSpacing ||
       (activeMotionPreset.personElevation ?? 0) !== personElevation ||
-      activeMotionPreset.modelFacingMode !== modelFacingMode ||
+      (activeMotionPreset.modelFacingMode === 'spin' ? 'front' : activeMotionPreset.modelFacingMode) !== modelFacingMode ||
+      Boolean(activeMotionPreset.isModelAutoSpin ?? (activeMotionPreset.modelFacingMode === 'spin')) !== isModelAutoSpin ||
       (activeMotionPreset.modelSpinSpeed ?? 1.0) !== modelSpinSpeed ||
       activeMotionPreset.isSlowRotate !== isSlowRotate ||
       activeMotionPreset.rotateSpeed !== rotateSpeed ||
@@ -2037,6 +2050,7 @@ export default function App() {
     formationSpacing,
     personElevation,
     modelFacingMode,
+    isModelAutoSpin,
     modelSpinSpeed,
     isSlowRotate,
     rotateSpeed,
@@ -2066,7 +2080,8 @@ export default function App() {
     setFormationLevel(preset.formationLevel);
     setFormationSpacing(preset.formationSpacing);
     setPersonElevation(preset.personElevation ?? 0);
-    setModelFacingMode(preset.modelFacingMode);
+    setModelFacingMode(preset.modelFacingMode === 'spin' ? 'front' : preset.modelFacingMode);
+    setIsModelAutoSpin(Boolean(preset.isModelAutoSpin ?? (preset.modelFacingMode === 'spin')));
     setModelSpinSpeed(preset.modelSpinSpeed ?? 1.0);
     setIsSlowRotate(preset.isSlowRotate);
     setRotateSpeed(preset.rotateSpeed);
@@ -2100,6 +2115,7 @@ export default function App() {
     formationSpacing,
     personElevation,
     modelFacingMode,
+    isModelAutoSpin,
     modelSpinSpeed,
     isSlowRotate,
     rotateSpeed,
@@ -3980,44 +3996,38 @@ export default function App() {
 
             <div className="flex items-center justify-between py-1">
               <div className="flex items-center gap-2">
-                {isJointLimitEnabled ? (
-                  <Lock className={`w-3.5 h-3.5 ${highlightClasses.text}`} />
-                ) : (
-                  <Unlock className={`w-3.5 h-3.5 ${appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500'}`} />
-                )}
-                <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>{t('Joint Limit')}</span>
+                <RefreshCw className={`w-3.5 h-3.5 ${isModelAutoSpin ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
+                <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>
+                  {t('Model Auto Spin')}
+                </span>
               </div>
-              <button 
-                onClick={() => setIsJointLimitEnabled(!isJointLimitEnabled)}
-                className={`w-10 h-5 transition-colors relative border ${
-                  isJointLimitEnabled 
-                    ? (appTheme === 'red' ? 'bg-transparent border-[#9E3737]' : `bg-transparent ${highlightClasses.border}`) 
-                    : (appTheme === 'mocha' 
-                        ? 'border-[#7C6856] bg-[#C8BEAE]' 
-                        : (appTheme === 'red' 
-                            ? 'border-[#9E3737] bg-[#140707]' 
+              <button
+                type="button"
+                onClick={() => setIsModelAutoSpin(!isModelAutoSpin)}
+                className={`w-10 h-5 transition-colors relative border cursor-pointer ${
+                  isModelAutoSpin
+                    ? (appTheme === 'red' ? 'bg-transparent border-[#9E3737]' : `bg-transparent ${highlightClasses.border}`)
+                    : (appTheme === 'mocha'
+                        ? 'border-[#7C6856] bg-[#C8BEAE]'
+                        : (appTheme === 'red'
+                            ? 'border-[#9E3737] bg-[#140707]'
                             : (appTheme === 'light' ? 'border-gray-400 bg-gray-200' : 'border-gray-500 bg-[#1a1a1e]')))
                 }`}
               >
                 <div className={`absolute top-[1px] w-4 h-4 transition-all ${
-                  isJointLimitEnabled 
-                    ? `${highlightClasses.bg} right-[1px]` 
-                    : (appTheme === 'mocha' 
-                        ? 'bg-[#6E5D4E] left-[1px]' 
+                  isModelAutoSpin
+                    ? `${highlightClasses.bg} right-[1px]`
+                    : (appTheme === 'mocha'
+                        ? 'bg-[#6E5D4E] left-[1px]'
                         : (appTheme === 'light' ? 'bg-white left-[1px] shadow-sm' : 'bg-gray-500 left-[1px]'))
                 }`} />
               </button>
             </div>
 
-            <div className="pt-2 pb-1 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Compass className={`w-3.5 h-3.5 ${modelFacingMode !== 'front' ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
-                  <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>
-                    {t('Model Facing')}
-                  </span>
-                </div>
-                {modelFacingMode === 'spin' && (
+            {isModelAutoSpin && (
+              <div className="pt-1 pb-1.5 space-y-1">
+                <div className="flex justify-between items-center mb-1">
+                  <label className="text-[9px] font-bold text-gray-500 uppercase">{t('Spin Speed')}</label>
                   <button
                     type="button"
                     onClick={() => setModelSpinSpeed(1.0)}
@@ -4026,117 +4036,72 @@ export default function App() {
                     className={`text-[9px] font-mono font-bold border px-1.5 py-0.5 leading-none transition-colors ${
                       modelSpinSpeed !== 1.0
                         ? `${highlightClasses.text} cursor-pointer ${appTheme === 'mocha' ? 'bg-[#EDE4D3] border-[#7C6856]' : (appTheme === 'peper' || appTheme === 'light' ? 'bg-white border-gray-300' : 'bg-[#1a1a1e] border-[#323238]')}`
-                        : `opacity-60 cursor-default ${appTheme === 'mocha' ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D]' : (appTheme === 'peper' || appTheme === 'light' ? 'bg-white border-gray-300 text-gray-500' : 'bg-[#1a1a1e] border-[#323238] text-gray-500')}`
+                        : `opacity-70 cursor-default ${appTheme === 'mocha' ? 'bg-[#EDE4D3] border-[#7C6856]/50 text-[#594A3D]' : (appTheme === 'peper' || appTheme === 'light' ? 'bg-white border-gray-300 text-gray-500' : 'bg-[#1a1a1e] border-[#323238] text-gray-500')}`
                     }`}
                   >
                     {modelSpinSpeed.toFixed(1)}x
                   </button>
-                )}
-              </div>
-              <div className="space-y-1">
-                <div className="grid grid-cols-4 gap-1">
-                  {(
-                    [
-                      { id: 'front', label: 'Front' },
-                      { id: 'orbit', label: 'Orbit' },
-                      { id: 'outward', label: 'Out' },
-                      { id: 'inward', label: 'In' },
-                    ] as const
-                  ).map((mode) => {
-                    const active = modelFacingMode === mode.id;
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        onClick={() => setModelFacingMode(mode.id)}
-                        className={`py-1 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
-                          active
-                            ? `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`
-                            : (appTheme === 'mocha'
-                                ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D] hover:border-[#382B20]'
-                                : (appTheme === 'light'
-                                    ? 'bg-gray-100 border-gray-300 text-gray-600 hover:border-gray-500'
-                                    : 'bg-[#1a1a1e] border-[#323238] text-gray-400 hover:border-gray-500'))
-                        }`}
-                      >
-                        {t(mode.label)}
-                      </button>
-                    );
-                  })}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setModelFacingMode(prev => (prev === 'spin' ? 'front' : 'spin'))}
-                  className={`w-full py-1 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
-                    modelFacingMode === 'spin'
-                      ? `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`
-                      : (appTheme === 'mocha'
-                          ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D] hover:border-[#382B20]'
-                          : (appTheme === 'light'
-                              ? 'bg-gray-100 border-gray-300 text-gray-600 hover:border-gray-500'
-                              : 'bg-[#1a1a1e] border-[#323238] text-gray-400 hover:border-gray-500'))
+                <input
+                  type="range"
+                  min="0.1"
+                  max="10"
+                  step="0.1"
+                  value={modelSpinSpeed}
+                  onChange={(e) => setModelSpinSpeed(parseFloat(e.target.value))}
+                  title={t('Spin Speed')}
+                  className={`w-full h-1 appearance-none cursor-pointer ${
+                    appTheme === 'mocha'
+                      ? 'bg-[#A3917F] accent-[#C48A58]'
+                      : (appTheme === 'light' ? 'bg-gray-300 accent-[#555555]' : `${appTheme === 'black' ? 'bg-[#4A4A52]' : 'bg-[#2A2A30]'} ${highlightClasses.accent}`)
                   }`}
-                >
-                  <RefreshCw className="w-2.5 h-2.5" />
-                  <span>{t('Spin')}</span>
-                </button>
+                />
               </div>
-              {modelFacingMode === 'spin' && (
-                <div className="pt-1 space-y-1">
-                  <div className="flex justify-between items-center">
-                    <label className="text-[9px] font-bold text-gray-500 uppercase">{t('Spin Speed')}</label>
-                    <span className="text-[8px] font-mono text-gray-500">0.1x – 10.0x</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.1"
-                    max="10"
-                    step="0.1"
-                    value={modelSpinSpeed}
-                    onChange={(e) => setModelSpinSpeed(parseFloat(e.target.value))}
-                    title={t('Spin Speed')}
-                    className={`w-full h-1 appearance-none cursor-pointer ${
-                      appTheme === 'mocha'
-                        ? 'bg-[#A3917F] accent-[#C48A58]'
-                        : (appTheme === 'light' ? 'bg-gray-300 accent-[#555555]' : `${appTheme === 'black' ? 'bg-[#4A4A52]' : 'bg-[#2A2A30]'} ${highlightClasses.accent}`)
-                    }`}
-                  />
-                </div>
-              )}
+            )}
+
+            <div className="pt-2 pb-1 space-y-2">
+              <div className="flex items-center gap-2">
+                <Compass className={`w-3.5 h-3.5 ${modelFacingMode !== 'front' ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
+                <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>
+                  {t('Model Facing')}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {(
+                  [
+                    { id: 'front', label: 'Front' },
+                    { id: 'orbit', label: 'Orbit' },
+                    { id: 'outward', label: 'Out' },
+                    { id: 'inward', label: 'In' },
+                  ] as const
+                ).map((mode) => {
+                  const active = modelFacingMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setModelFacingMode(mode.id)}
+                      className={`py-1 text-[8px] font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
+                        active
+                          ? `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`
+                          : (appTheme === 'mocha'
+                              ? 'bg-[#EDE4D3] border-[#7C6856]/60 text-[#594A3D] hover:border-[#382B20]'
+                              : (appTheme === 'light'
+                                  ? 'bg-gray-100 border-gray-300 text-gray-600 hover:border-gray-500'
+                                  : 'bg-[#1a1a1e] border-[#323238] text-gray-400 hover:border-gray-500'))
+                      }`}
+                    >
+                      {t(mode.label)}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Collapsible Option Settings Sub-section */}
+            {/* Cinematic View Section (directly placed without Option Settings wrapper) */}
             <div className={`mt-3 pt-3 border-t ${appTheme === 'mocha' ? 'border-[#7C6856]' : (appTheme === 'light' ? 'border-gray-300' : (appTheme === 'peper' ? 'border-[#D1C7B4]' : 'border-[#323238]/50'))}`}>
-              <button 
-                onClick={() => setIsAdvancedOptionsOpen(!isAdvancedOptionsOpen)}
-                className="flex items-center justify-between w-full group py-1 cursor-pointer"
-              >
-                <div className="flex items-center gap-1.5">
-                  <div className={`w-1 h-3 transition-colors ${isAdvancedOptionsOpen ? highlightClasses.bg : (appTheme === 'mocha' ? 'bg-[#7C6856]' : 'bg-gray-600')}`}></div>
-                  <span className={`text-[9px] font-bold tracking-wider uppercase transition-colors ${
-                    isAdvancedOptionsOpen 
-                      ? (appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-800' : (appTheme === 'peper' ? 'text-[#3A2F24]' : 'text-gray-200'))) 
-                      : (appTheme === 'mocha' ? 'text-[#6E5D4E] group-hover:text-[#382B20]' : (appTheme === 'light' || appTheme === 'peper' ? 'text-gray-600 group-hover:text-gray-800' : 'text-gray-500 group-hover:text-gray-400'))
-                  }`}>
-                    {t('Option Settings')}
-                  </span>
-                </div>
-                <div className={`w-5 h-5 border flex items-center justify-center transition-colors flex-shrink-0 ${
-                  appTheme === 'mocha'
-                    ? 'bg-[#EDE4D3] border-[#7C6856] group-hover:border-[#382B20]'
-                    : (appTheme === 'light' 
-                      ? 'bg-white border-gray-400 group-hover:border-gray-500' 
-                      : (appTheme === 'peper' 
-                        ? 'bg-white border-[#D1C7B4] group-hover:border-[#8C7B68]' 
-                        : 'bg-[#1a1a1e] border-[#323238] group-hover:border-gray-400'))
-                } ${isAdvancedOptionsOpen ? highlightClasses.border : ''}`}>
-                  {isAdvancedOptionsOpen ? <Minus className={`w-3 h-3 ${highlightClasses.text}`} /> : <Plus className="w-3 h-3 text-gray-500" />}
-                </div>
-              </button>
-
-              {isAdvancedOptionsOpen && (
-                <div className="pt-2 flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Video className={`w-3.5 h-3.5 ${isAutoCamera ? highlightClasses.text : (appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500')}`} />
                       <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' || appTheme === 'peper' ? 'text-gray-700' : 'text-gray-400')}`}>{t('Cinematic View')}</span>
@@ -4293,8 +4258,7 @@ export default function App() {
                       </div>
                     </div>
                   )}
-                </div>
-              )}
+              </div>
             </div>
           </div>
         </div>
@@ -4349,6 +4313,72 @@ export default function App() {
             const isAllExcluded = isExcludeMode && validCycleCount >= poses.length && poses.length > 0;
             return (
             <div className="space-y-2">
+              <div className={`flex items-center justify-between px-2 py-1.5 border ${
+                appTheme === 'mocha'
+                  ? 'bg-[#EDE4D3] border-[#7C6856]/40 text-[#382B20]'
+                  : (appTheme === 'light'
+                      ? 'bg-gray-100 border-gray-300 text-gray-700'
+                      : 'bg-black/20 border-[#323238] text-gray-300')
+              }`}>
+                <div className="flex items-center gap-2">
+                  {isJointLimitEnabled ? (
+                    <Lock className={`w-3.5 h-3.5 ${highlightClasses.text}`} />
+                  ) : (
+                    <Unlock className={`w-3.5 h-3.5 ${appTheme === 'mocha' ? 'text-[#7C6856]' : 'text-gray-500'}`} />
+                  )}
+                  <span className={`text-[9px] font-bold uppercase tracking-wider ${appTheme === 'mocha' ? 'text-[#382B20]' : (appTheme === 'light' ? 'text-gray-600' : 'text-gray-400')}`}>
+                    {t('Joint Limit')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isJointLimitEnabled}
+                  onClick={() => setIsJointLimitEnabled(!isJointLimitEnabled)}
+                  className={`w-[44px] h-[18px] rounded-full px-[3px] flex items-center justify-between transition-colors cursor-pointer border ${
+                    isJointLimitEnabled
+                      ? `${highlightClasses.bg} ${appTheme === 'red' ? 'border-white' : highlightClasses.border} ${highlightClasses.onBg}`
+                      : (appTheme === 'mocha'
+                          ? 'bg-[#C8BEAE] border-[#7C6856] text-[#594A3D]'
+                          : (appTheme === 'red'
+                              ? 'bg-[#140707] border-[#9E3737] text-[#C87A7A]'
+                              : (appTheme === 'light'
+                                  ? 'bg-gray-200 border-gray-400 text-gray-600'
+                                  : (appTheme === 'peper'
+                                      ? 'bg-[#E5DDD0] border-[#8C7B68] text-[#5C4E3E]'
+                                      : 'bg-[#18181B] border-[#323238] text-gray-400'))))
+                  }`}
+                >
+                  {isJointLimitEnabled ? (
+                    <>
+                      <span className="text-[8px] font-mono font-bold leading-none pl-[3px] tracking-tight">ON</span>
+                      <span
+                        className={`w-3 h-3 rounded-full shrink-0 ${
+                          appTheme === 'black'
+                            ? 'bg-black'
+                            : (appTheme === 'colors' ? 'bg-[#0A0B0D]' : 'bg-white')
+                        }`}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        className={`w-3 h-3 rounded-full shrink-0 ${
+                          appTheme === 'mocha'
+                            ? 'bg-[#6E5D4E]'
+                            : (appTheme === 'red'
+                                ? 'bg-[#9E3737]'
+                                : (appTheme === 'light'
+                                    ? 'bg-white shadow-sm'
+                                    : (appTheme === 'peper' ? 'bg-[#8C7B68]' : 'bg-gray-500')))
+                        }`}
+                      />
+                      <span className="text-[8px] font-mono font-bold leading-none pr-[2px] tracking-tight">OFF</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
               <div className={`px-2 py-1.5 border text-[9px] font-mono uppercase tracking-wider space-y-1.5 ${
                 appTheme === 'mocha'
                   ? 'bg-[#EDE4D3] border-[#7C6856]/40 text-[#594A3D]'
@@ -7081,7 +7111,7 @@ export default function App() {
                   }
                 }
                 const rotationY = baseY;
-                const isAutoSpin = modelFacingMode === 'spin';
+                const isAutoSpin = isModelAutoSpin || modelFacingMode === 'spin';
 
                 return characterModel === 'human' ? (
                   <HumanPerson

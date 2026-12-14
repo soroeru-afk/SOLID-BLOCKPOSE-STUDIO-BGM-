@@ -805,18 +805,28 @@ html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer span.font-mono 
 
 /* Active Pose card */
 html[data-theme="peper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\],
-html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\] {
+html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\],
+html[data-theme="peper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\]:hover,
+html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\]:hover,
+html[data-theme="peper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[\#D95430\],
+html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[\#D95430\],
+html[data-theme="peper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[\#D95430\]:hover,
+html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[\#D95430\]:hover {
   background-color: #D95430 !important;
   border-color: #D95430 !important;
   box-shadow: 0 2px 4px rgba(217, 84, 48, 0.25) !important;
 }
 html[data-theme="peper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\] span,
-html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\] span {
+html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\] span,
+html[data-theme="peper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[\#D95430\] span,
+html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[\#D95430\] span {
   color: #FFFFFF !important;
 }
 html[data-theme="peper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\] span.font-mono,
-html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\] span.font-mono {
-  color: rgba(255, 255, 255, 0.75) !important;
+html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[var\(--accent\)\] span.font-mono,
+html[data-theme="peper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[\#D95430\] span.font-mono,
+html[data-theme="paper"] aside .grid-cols-2 > div.cursor-pointer.bg-\[\#D95430\] span.font-mono {
+  color: rgba(255, 255, 255, 0.85) !important;
 }
 
 /* New Set dashed button in Pose Library */

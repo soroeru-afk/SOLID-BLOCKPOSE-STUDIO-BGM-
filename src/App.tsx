@@ -5,6 +5,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Grid, Center, PerspectiveCamera, ContactShadows, Environment } from '@react-three/drei';
 import { BlockPerson } from './components/BlockPerson';
 import { HumanPerson } from './components/HumanPerson';
+import { PoseMakingViewport } from './components/PoseMakingViewport';
 import { POSES as INITIAL_POSES, LEGACY_BLOCK_POSES, HUMAN_JOINT_LIMITS, clampHumanAngle, mirrorPoseAngles, THEMES, DEFAULT_MOTION_PRESETS } from './constants';
 import { ThemeId, PosePreset, PoseAngles, AppTheme, ColorScope, ThemeColorSetting, ColorPreset, CharacterModelType, MotionPreset, ModelFacingMode, CycleFilterMode } from './types';
 import { 
@@ -1475,6 +1476,11 @@ export default function App() {
       'EXCLUDE': '除外指定',
       'Cycle Sync': 'サイクル連動',
       'Sync Auto Turn with Auto Cycle': '自動サイクルのON/OFFに自動回転を連動',
+      'View Mode': '表示モード',
+      'Pose Making': 'ポーズ作成',
+      'Stage View': '通常画面',
+      'Split Multi-View (Front / Back / Side / Top + 3D)': 'マルチビュー分割表示（前後横上＋3D）',
+      'Normal Stage View': '通常の全体フォーメーション表示',
     };
     return jaDict[enText] || enText;
   };
@@ -1523,10 +1529,14 @@ export default function App() {
   }, [appTheme]);
 
   const [isEditing, setIsEditing] = useState(false);
+  const [poseMakingViewMode, setPoseMakingViewMode] = useState<'split' | 'stage'>('split');
+  const [poseMakingResetTrigger, setPoseMakingResetTrigger] = useState(0);
   const [isSymmetric, setIsSymmetric] = useState(false);
   const [editingPoseId, setEditingPoseId] = useState<string | null>(null);
   const [editPoseName, setEditPoseName] = useState('');
   const [editPose, setEditPose] = useState<PoseAngles>(INITIAL_POSES[0].angles);
+
+  const isPoseMakingActive = isEditing && poseMakingViewMode === 'split';
   
   const orbitRef = React.useRef<any>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -1933,7 +1943,7 @@ export default function App() {
   // Auto-cycle formation logic
   useEffect(() => {
     let interval: any;
-    if (isAutoFormation && !isEditing) {
+    if (isAutoFormation && !isPoseMakingActive) {
       interval = setInterval(() => {
         setFormationType(prev => {
           const FORMATIONS = ['square', 'circle', 'triangle', 'cross', 'ring', 'spiral'] as const;
@@ -1952,7 +1962,7 @@ export default function App() {
       }, autoFormationInterval * 1000);
     }
     return () => clearInterval(interval);
-  }, [isAutoFormation, autoFormationInterval, isRandomFormation, isEditing]);
+  }, [isAutoFormation, autoFormationInterval, isRandomFormation, isPoseMakingActive]);
 
   const handlePoseChange = (id: string) => {
     mirrorStepRef.current = false;
@@ -2270,6 +2280,7 @@ export default function App() {
       setEditPoseName(`Custom ${poses.length - INITIAL_POSES.length + 1}`);
       setEditPose(JSON.parse(JSON.stringify(currentPose)));
     }
+    setPoseMakingViewMode('split');
     setIsEditing(true);
   };
 
@@ -2340,6 +2351,10 @@ export default function App() {
   };
 
   const resetCamera = () => {
+    if (isPoseMakingActive) {
+      setPoseMakingResetTrigger(prev => prev + 1);
+      return;
+    }
     if (orbitRef.current) {
       orbitRef.current.reset();
     }
@@ -3002,6 +3017,62 @@ export default function App() {
     }
   };
 
+  const handleToggleAutoCycle = (forceValue?: boolean) => {
+    const nextState = forceValue !== undefined ? forceValue : !isAutoCycle;
+    setIsAutoCycle(nextState);
+
+    if (nextState) {
+      if (isAutoTurnSync) {
+        setIsSlowRotate(true);
+        if (orbitRef.current && !isAutoCamera) {
+          orbitRef.current.autoRotate = true;
+          orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+        }
+      }
+      if (isSoundOn) {
+        if (soundMode === 'bgm') {
+          setSfxMutedWithSpeed(true);
+          const startId = currentBgmId ?? getDefaultStartTrackId();
+          if (currentBgmId !== null) {
+            setIsBgmPlaying(true);
+            SoundManager.playBGM();
+          } else if (startId) {
+            playTrackById(startId, true);
+          }
+        } else {
+          setIsBgmPlaying(false);
+          SoundManager.pauseBGM();
+          setSfxMutedWithSpeed(false);
+        }
+      }
+    } else {
+      if (isSoundOn && soundMode === 'bgm') {
+        setIsBgmPlaying(false);
+        SoundManager.pauseBGM();
+      }
+      setSfxMutedWithSpeed(true);
+      setIsAutoCamera(false);
+      setIsAutoFormation(false);
+      setIsSlowRotate(false);
+      if (orbitRef.current) {
+        orbitRef.current.autoRotate = false;
+      }
+    }
+  };
+
+  const handleToggleSlowRotate = () => {
+    const next = !isSlowRotate;
+    setIsSlowRotate(next);
+    if (orbitRef.current) {
+      orbitRef.current.autoRotate = next;
+      orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+    }
+  };
+
+  const handleToggleAutoCamera = () => {
+    setIsAutoCamera(prev => !prev);
+  };
+
   const playPreviousTrack = () => {
     const queue = getActivePlaybackQueue();
     if (!currentBgmId || queue.length === 0) return;
@@ -3596,48 +3667,7 @@ export default function App() {
             </div>
             
             <button 
-              onClick={() => {
-                const nextState = !isAutoCycle;
-                setIsAutoCycle(nextState);
-                
-                if (nextState) {
-                  if (isAutoTurnSync) {
-                    setIsSlowRotate(true);
-                    if (orbitRef.current && !isAutoCamera) {
-                      orbitRef.current.autoRotate = true;
-                      orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
-                    }
-                  }
-                  if (isSoundOn) {
-                    if (soundMode === 'bgm') {
-                      setSfxMutedWithSpeed(true);
-                      const startId = currentBgmId ?? getDefaultStartTrackId();
-                      if (currentBgmId !== null) {
-                        setIsBgmPlaying(true);
-                        SoundManager.playBGM();
-                      } else if (startId) {
-                        playTrackById(startId, true);
-                      }
-                    } else {
-                      setIsBgmPlaying(false);
-                      SoundManager.pauseBGM();
-                      setSfxMutedWithSpeed(false);
-                    }
-                  }
-                } else {
-                  if (isSoundOn && soundMode === 'bgm') {
-                    setIsBgmPlaying(false);
-                    SoundManager.pauseBGM();
-                  }
-                  setSfxMutedWithSpeed(true);
-                  setIsAutoCamera(false);
-                  setIsAutoFormation(false);
-                  setIsSlowRotate(false);
-                  if (orbitRef.current) {
-                    orbitRef.current.autoRotate = false;
-                  }
-                }
-              }}
+              onClick={() => handleToggleAutoCycle()}
               className={`w-10 h-5 transition-colors relative border ${
                 isAutoCycle 
                   ? (appTheme === 'red' ? 'bg-transparent border-[#9E3737]' : `bg-transparent ${highlightClasses.border}`) 
@@ -4400,24 +4430,28 @@ export default function App() {
               </div>
 
               <div className={`px-2 py-1.5 border text-[9px] font-mono uppercase tracking-wider space-y-1.5 ${
-                appTheme === 'mocha'
-                  ? 'bg-[#EDE4D3] border-[#7C6856]/40 text-[#594A3D]'
-                  : (appTheme === 'light'
-                      ? 'bg-gray-100 border-gray-300 text-gray-600'
-                      : 'bg-black/20 border-[#323238] text-gray-400')
+                appTheme === 'peper'
+                  ? 'bg-[#ECE6D8] border-[#C2B6A2] text-[#73634F]'
+                  : appTheme === 'mocha'
+                    ? 'bg-[#EDE4D3] border-[#7C6856]/40 text-[#594A3D]'
+                    : (appTheme === 'light'
+                        ? 'bg-gray-100 border-gray-300 text-gray-600'
+                        : 'bg-black/20 border-[#323238] text-gray-400')
               }`}>
                 <div className="flex items-center justify-between h-[18px]">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-bold opacity-75 shrink-0">{t('Loop Target')}:</span>
                     {validCycleCount === 0 ? (
-                      <span className="font-bold truncate">{t('ALL')}</span>
+                      <span className={`font-bold truncate ${appTheme === 'peper' ? 'text-[#44372B]' : ''}`}>{t('ALL')}</span>
                     ) : isAllExcluded ? (
-                      <span className="font-bold truncate opacity-80">{t('ALL EXCLUDED')}</span>
+                      <span className={`font-bold truncate opacity-80 ${appTheme === 'peper' ? 'text-[#44372B]' : ''}`}>{t('ALL EXCLUDED')}</span>
                     ) : isExcludeMode ? (
                       <span className={`font-bold truncate ${
-                        appTheme === 'mocha'
-                          ? 'text-[#382B20]'
-                          : (appTheme === 'light' ? 'text-gray-800' : 'text-gray-200')
+                        appTheme === 'peper'
+                          ? 'text-[#44372B]'
+                          : appTheme === 'mocha'
+                            ? 'text-[#382B20]'
+                            : (appTheme === 'light' ? 'text-gray-800' : 'text-gray-200')
                       }`}>
                         {validCycleCount}{appLanguage === 'ja' ? '' : ' '}{t('EXCLUDED')}
                       </span>
@@ -4432,11 +4466,13 @@ export default function App() {
                       type="button"
                       onClick={() => setCyclePoseIds([])}
                       className={`h-[18px] px-1.5 text-[8px] font-bold border leading-none flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-                        appTheme === 'mocha'
-                          ? 'border-[#7C6856] text-[#382B20] hover:bg-[#DFD4C0]'
-                          : (appTheme === 'light'
-                              ? 'border-gray-400 text-gray-700 hover:bg-gray-200'
-                              : 'border-white/20 text-gray-300 hover:bg-white/10')
+                        appTheme === 'peper'
+                          ? 'bg-white border-[#C2B6A2] text-[#44372B] hover:border-[#73634F]'
+                          : appTheme === 'mocha'
+                            ? 'border-[#7C6856] text-[#382B20] hover:bg-[#DFD4C0]'
+                            : (appTheme === 'light'
+                                ? 'border-gray-400 text-gray-700 hover:bg-gray-200'
+                                : 'border-white/20 text-gray-300 hover:bg-white/10')
                       }`}
                     >
                       {t('CLEAR')}
@@ -4445,11 +4481,13 @@ export default function App() {
                 </div>
 
                 <div className={`grid grid-cols-2 gap-1 p-0.5 border ${
-                  appTheme === 'mocha'
-                    ? 'bg-[#E2D6C1] border-[#7C6856]/35'
-                    : (appTheme === 'light'
-                        ? 'bg-gray-200/80 border-gray-300'
-                        : 'bg-black/30 border-white/10')
+                  appTheme === 'peper'
+                    ? 'bg-white border-[#C2B6A2]'
+                    : appTheme === 'mocha'
+                      ? 'bg-[#E2D6C1] border-[#7C6856]/35'
+                      : (appTheme === 'light'
+                          ? 'bg-gray-200/80 border-gray-300'
+                          : 'bg-black/30 border-white/10')
                 }`}>
                   <button
                     type="button"
@@ -4457,11 +4495,13 @@ export default function App() {
                     className={`h-[20px] px-1.5 text-[8px] font-bold tracking-wider flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                       !isExcludeMode
                         ? `${highlightClasses.bg} ${highlightClasses.onBg}`
-                        : (appTheme === 'mocha'
-                            ? 'text-[#594A3D] hover:bg-[#D5C6AE]'
-                            : (appTheme === 'light'
-                                ? 'text-gray-600 hover:bg-gray-300/60'
-                                : 'text-gray-400 hover:bg-white/5'))
+                        : (appTheme === 'peper'
+                            ? 'text-[#44372B] hover:bg-[#F2EFE6]'
+                            : appTheme === 'mocha'
+                              ? 'text-[#594A3D] hover:bg-[#D5C6AE]'
+                              : (appTheme === 'light'
+                                  ? 'text-gray-600 hover:bg-gray-300/60'
+                                  : 'text-gray-400 hover:bg-white/5'))
                     }`}
                   >
                     <Check className="w-2.5 h-2.5 stroke-[3] shrink-0" />
@@ -4472,16 +4512,20 @@ export default function App() {
                     onClick={() => setCycleFilterMode('exclude')}
                     className={`h-[20px] px-1.5 text-[8px] font-bold tracking-wider flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                       isExcludeMode
-                        ? (appTheme === 'mocha'
-                            ? 'bg-[#45372C] !text-white force-white-text'
-                            : (appTheme === 'light'
-                                ? 'bg-[#3F3F46] !text-white force-white-text'
-                                : 'bg-[#52525B] !text-white force-white-text'))
-                        : (appTheme === 'mocha'
-                            ? 'text-[#594A3D] hover:bg-[#D5C6AE]'
-                            : (appTheme === 'light'
-                                ? 'text-gray-600 hover:bg-gray-300/60'
-                                : 'text-gray-400 hover:bg-white/5'))
+                        ? (appTheme === 'peper'
+                            ? 'bg-[#73634F] !text-white force-white-text'
+                            : appTheme === 'mocha'
+                              ? 'bg-[#45372C] !text-white force-white-text'
+                              : (appTheme === 'light'
+                                  ? 'bg-[#3F3F46] !text-white force-white-text'
+                                  : 'bg-[#52525B] !text-white force-white-text'))
+                        : (appTheme === 'peper'
+                            ? 'text-[#44372B] hover:bg-[#F2EFE6]'
+                            : appTheme === 'mocha'
+                              ? 'text-[#594A3D] hover:bg-[#D5C6AE]'
+                              : (appTheme === 'light'
+                                  ? 'text-gray-600 hover:bg-gray-300/60'
+                                  : 'text-gray-400 hover:bg-white/5'))
                     }`}
                   >
                     <X className="w-2.5 h-2.5 stroke-[3] shrink-0" />
@@ -4647,19 +4691,77 @@ export default function App() {
             );
           })() : (
             <div className="p-3 bg-[var(--accent)]/10 border border-[#323238]">
-              <div className="flex justify-between items-center mb-3">
-                <label className="text-[10px] uppercase tracking-wider text-[var(--accent)] font-bold flex items-center gap-2">
-                  <SlidersHorizontal className="w-3 h-3" /> {editingPoseId ? t('Edit Pose') : t('New Pose')}
+              <div className="flex justify-between items-center gap-2 mb-3">
+                <label className="text-[10px] uppercase tracking-wider text-[var(--accent)] font-bold flex items-center gap-2 whitespace-nowrap">
+                  <SlidersHorizontal className="w-3 h-3 shrink-0" /> {editingPoseId ? t('Edit Pose') : t('New Pose')}
                 </label>
-                <div className="flex gap-2">
-                  <button onClick={() => setIsEditing(false)} className="text-[10px] text-gray-400 hover:text-white cursor-pointer">{t('Cancel')}</button>
-                  <button onClick={saveCustomPose} className={`text-[10px] ${appTheme === 'red' ? 'text-[#E04545]' : (appTheme === 'colors' ? 'text-[#6D84A3]' : (appTheme === 'black' ? 'text-white' : 'text-emerald-400'))} font-bold flex items-center gap-1 cursor-pointer`}>
-                    <Save className="w-3 h-3" /> {t('SAVE')}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    className={`px-2.5 py-1 border text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+                      appTheme === 'peper'
+                        ? 'bg-white border-[#C2B6A2] text-[#73634F] hover:border-[#73634F] hover:text-[#44372B]'
+                        : appTheme === 'mocha'
+                          ? 'bg-[#EDE4D3] border-[#7C6856] text-[#483A2E] hover:bg-[#F5EFE6] hover:border-[#382B20]'
+                          : appTheme === 'light'
+                            ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-100 hover:border-gray-500'
+                            : appTheme === 'red'
+                              ? 'bg-[#160808] border-[#9E3737] text-[#DEC4C4] hover:bg-[#2B0F0F] hover:text-white'
+                              : appTheme === 'colors'
+                                ? 'bg-[#14161A] border-[#343944] text-[#CED3DC] hover:bg-[#1B1E25] hover:border-[#565D6B] hover:text-white'
+                                : 'bg-[#0D0D10] border-[#3F3F46] text-[#E4E4E7] hover:bg-[#1A1A1E] hover:border-white hover:text-white'
+                    }`}
+                  >
+                    {t('Cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveCustomPose}
+                    className={`px-2.5 py-1 border text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap hover:brightness-110 ${highlightClasses.bg} ${
+                      appTheme === 'red' ? 'border-[#BD4242]' : highlightClasses.border
+                    } ${highlightClasses.onBg}`}
+                  >
+                    <Save className="w-3 h-3 shrink-0" /> {t('SAVE')}
                   </button>
                 </div>
               </div>
 
               <div className="space-y-2.5 mb-3">
+                <div>
+                  <label className="text-[9px] text-gray-500 uppercase block font-bold mb-1">{t('View Mode')}</label>
+                  <div className={`grid grid-cols-2 border overflow-hidden h-7 ${
+                    appTheme === 'mocha'
+                      ? 'border-[#524032] bg-[#1F1813]'
+                      : 'border-[#323238] bg-[#121214]'
+                  }`}>
+                    <button
+                      type="button"
+                      onClick={() => setPoseMakingViewMode('split')}
+                      className={`h-full text-[9px] font-mono uppercase font-bold tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+                        poseMakingViewMode === 'split'
+                          ? `${highlightClasses.bg} ${highlightClasses.onBg}`
+                          : (appTheme === 'mocha' ? 'text-[#A59281] hover:text-[#EDE4D3]' : 'text-gray-400 hover:text-white')
+                      }`}
+                      title={t('Split Multi-View (Front / Back / Side / Top + 3D)')}
+                    >
+                      {t('Pose Making')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPoseMakingViewMode('stage')}
+                      className={`h-full text-[9px] font-mono uppercase font-bold tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+                        poseMakingViewMode === 'stage'
+                          ? `${highlightClasses.bg} ${highlightClasses.onBg}`
+                          : (appTheme === 'mocha' ? 'text-[#A59281] hover:text-[#EDE4D3]' : 'text-gray-400 hover:text-white')
+                      }`}
+                      title={t('Normal Stage View')}
+                    >
+                      {t('Stage View')}
+                    </button>
+                  </div>
+                </div>
+
                 <div>
                   <label className="text-[9px] text-gray-500 uppercase block font-bold mb-1">{t('Pose Name')}</label>
                   <input 
@@ -6435,6 +6537,53 @@ export default function App() {
                 HUMAN
               </button>
             </div>
+
+            {isEditing && (
+              <>
+                <div className={`h-5 w-px ${appTheme === 'mocha' ? 'bg-[#524032]' : 'bg-[#323238]'}`} />
+                <div
+                  className={`flex border overflow-hidden h-7 shrink-0 ${
+                    appTheme === 'mocha'
+                      ? 'border-[#524032] bg-[#1F1813]'
+                      : 'border-[#323238] bg-[#1E1E22]'
+                  }`}
+                  title={t('View Mode')}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setPoseMakingViewMode('split')}
+                    className={`px-2.5 h-full text-[10px] font-mono uppercase font-bold tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+                      poseMakingViewMode === 'split'
+                        ? (appTheme === 'mocha'
+                            ? 'bg-[#EDE4D3] text-[#1F1813]'
+                            : (appTheme === 'light' ? 'bg-gray-600 text-[#ffffff]' : (appTheme === 'colors' ? 'bg-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white text-black' : 'bg-gray-600 text-white'))))
+                        : (appTheme === 'mocha'
+                            ? 'text-[#A59281] hover:text-[#EDE4D3] hover:bg-[#362A21]'
+                            : 'text-gray-400 hover:text-white hover:bg-[#323238]')
+                    }`}
+                    title={t('Split Multi-View (Front / Back / Side / Top + 3D)')}
+                  >
+                    {t('Pose Making')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPoseMakingViewMode('stage')}
+                    className={`px-2.5 h-full text-[10px] font-mono uppercase font-bold tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+                      poseMakingViewMode === 'stage'
+                        ? (appTheme === 'mocha'
+                            ? 'bg-[#EDE4D3] text-[#1F1813]'
+                            : (appTheme === 'light' ? 'bg-gray-600 text-[#ffffff]' : (appTheme === 'colors' ? 'bg-[#6D84A3] text-[#0A0B0D]' : (appTheme === 'black' ? 'bg-white text-black' : 'bg-gray-600 text-white'))))
+                        : (appTheme === 'mocha'
+                            ? 'text-[#A59281] hover:text-[#EDE4D3] hover:bg-[#362A21]'
+                            : 'text-gray-400 hover:text-white hover:bg-[#323238]')
+                    }`}
+                    title={t('Normal Stage View')}
+                  >
+                    {t('Stage View')}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -6835,7 +6984,7 @@ export default function App() {
         <div className="flex-1 relative overflow-hidden bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:24px_24px]">
           <div className="absolute inset-0 bg-gradient-to-t from-[#121214] via-transparent to-transparent opacity-80 pointer-events-none"></div>
           
-          {isHUDControlsVisible && (
+          {isHUDControlsVisible && !isPoseMakingActive && (
             <div 
               className="canvas-hud absolute top-4 z-20 flex flex-wrap items-center min-h-12 gap-x-5 gap-y-2 px-5 py-1.5 pointer-events-none [&>*]:pointer-events-auto"
               style={{
@@ -7081,7 +7230,61 @@ export default function App() {
             </div>
           )}
 
+          {isPoseMakingActive && (
+            <PoseMakingViewport
+              pose={editPose}
+              poses={poses}
+              editingPoseId={editingPoseId}
+              editPoseName={editPoseName}
+              activeStagePoseId={poseId}
+              cyclePoseIds={cyclePoseIds}
+              cycleFilterMode={cycleFilterMode}
+              isAutoCycle={isAutoCycle}
+              onToggleAutoCycle={handleToggleAutoCycle}
+              cycleSpeed={cycleSpeed}
+              motionSync={motionSync}
+              motionSharpness={motionSharpness}
+              isRandomCycle={isRandomCycle}
+              isMirrorAlternate={isMirrorAlternate}
+              isModelAutoSpin={isModelAutoSpin}
+              modelSpinSpeed={modelSpinSpeed}
+              modelFacingMode={modelFacingMode}
+              characterModel={characterModel}
+              characterColor={characterColor}
+              bgColor={customBgColor || currentTheme.bgColor}
+              gridColor={currentTheme.gridColor}
+              isLightScene={currentTheme.id === 'light-gray'}
+              appTheme={appTheme}
+              appLanguage={appLanguage}
+              isJointLimitEnabled={isJointLimitEnabled}
+              shadowOpacity={shadowOpacity}
+              shadowAngle={shadowAngle}
+              shadowLength={shadowLength}
+              shadowBlur={shadowBlur}
+              isSidebarOpen={isSidebarOpen}
+              sidebarPosition={sidebarPosition}
+              sidebarWidth={sidebarWidth}
+              isResizingSidebar={isResizingSidebar}
+              resetTrigger={poseMakingResetTrigger}
+              isSlowRotate={isSlowRotate}
+              onToggleSlowRotate={handleToggleSlowRotate}
+              rotateSpeed={rotateSpeed}
+              isAutoCamera={isAutoCamera}
+              onToggleAutoCamera={handleToggleAutoCamera}
+              autoCameraSpeed={autoCameraSpeed}
+              autoCameraMinHeight={autoCameraMinHeight}
+              autoCameraMaxHeight={autoCameraMaxHeight}
+              autoCameraMinDistance={autoCameraMinDistance}
+              autoCameraMaxDistance={autoCameraMaxDistance}
+              autoCameraReverse={autoCameraReverse}
+              soundType={soundType}
+              isSfxMuted={isSfxMuted}
+            />
+          )}
+
           <Canvas 
+            frameloop={isPoseMakingActive ? 'never' : 'always'}
+            {...({ style: { visibility: isPoseMakingActive ? 'hidden' : 'visible' } } as any)}
             shadows={{ type: THREE.PCFSoftShadowMap }}
             gl={{ 
               antialias: true,
@@ -7147,8 +7350,8 @@ export default function App() {
                     motionSync={motionSync}
                     motionSharpness={motionSharpness}
                     cycleSpeed={cycleSpeed}
-                    isAutoCycle={isAutoCycle}
-                    isEditing={isEditing}
+                    isAutoCycle={isAutoCycle && !isEditing}
+                    isEditing={isPoseMakingActive}
                   />
                 ) : (
                   <BlockPerson 
@@ -7164,8 +7367,8 @@ export default function App() {
                     motionSync={motionSync}
                     motionSharpness={motionSharpness}
                     cycleSpeed={cycleSpeed}
-                    isAutoCycle={isAutoCycle}
-                    isEditing={isEditing}
+                    isAutoCycle={isAutoCycle && !isEditing}
+                    isEditing={isPoseMakingActive}
                   />
                 );
               })}
@@ -7203,7 +7406,7 @@ export default function App() {
               autoCameraMaxDistance={autoCameraMaxDistance}
               autoCameraReverse={autoCameraReverse}
               rotateSpeed={rotateSpeed} 
-              isEditing={isEditing} 
+              isEditing={isPoseMakingActive} 
               orbitRef={orbitRef} 
             />
             <CameraViewportOffset

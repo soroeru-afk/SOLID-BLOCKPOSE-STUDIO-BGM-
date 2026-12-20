@@ -956,6 +956,7 @@ export default function App() {
     ));
   };
   const [selectedTrackIds, setSelectedTrackIds] = useState<Set<string>>(new Set());
+  const [isPlaylistSelectMode, setIsPlaylistSelectMode] = useState(false);
   const [isRandomCycle, setIsRandomCycle] = useState(() => localStorage.getItem(`${STORAGE_KEY}_isRandomCycle`) === 'true');
   const [motionSync, setMotionSync] = useState<boolean>(() => {
     const saved = localStorage.getItem(`${STORAGE_KEY}_motionSync`);
@@ -1063,6 +1064,18 @@ export default function App() {
   useEffect(() => {
     SoundManager.setBgmEndedCallback(() => {
       const { bgmPlaylist, currentBgmId, bgmRepeatMode, choiceTrackIds, allTracks, playlists } = stateRefs.current;
+      if (!currentBgmId) {
+        setIsBgmPlaying(false);
+        setIsSoundOn(false);
+        return;
+      }
+
+      if (bgmRepeatMode === 2) {
+        // Track Repeat (works for any single playlist or sample track regardless of active tab/playlist)
+        playTrackByIdRef.current(currentBgmId, true);
+        return;
+      }
+
       const choiceQueue = choiceTrackIds
         .filter(
           id =>
@@ -1070,35 +1083,30 @@ export default function App() {
             SAMPLE_TRACKS.some(s => s.id === id)
         )
         .map(id => ({ id }));
-      const isSampleActive = currentBgmId ? SAMPLE_TRACKS.some(s => s.id === currentBgmId) : false;
+      const isSampleActive = SAMPLE_TRACKS.some(s => s.id === currentBgmId);
       const activeQueue: { id: string }[] =
         bgmRepeatMode === 3
           ? choiceQueue
           : (isSampleActive ? SAMPLE_TRACKS : bgmPlaylist);
 
-      if (!currentBgmId || activeQueue.length === 0) {
+      if (activeQueue.length === 0) {
         setIsBgmPlaying(false);
         setIsSoundOn(false);
         return;
       }
       
       const currentIndex = activeQueue.findIndex(t => t.id === currentBgmId);
-      if (bgmRepeatMode === 2) {
-        // Track Repeat
-        playTrackByIdRef.current(currentBgmId, true);
+      const nextIndex = currentIndex + 1;
+      if (nextIndex < activeQueue.length) {
+        playTrackByIdRef.current(activeQueue[nextIndex].id, true);
+      } else if (bgmRepeatMode === 1 || bgmRepeatMode === 3) {
+        // Playlist Repeat or Choice Repeat (also handles 1-track repeat cleanly)
+        playTrackByIdRef.current(activeQueue[0].id, true);
       } else {
-        const nextIndex = currentIndex + 1;
-        if (nextIndex < activeQueue.length) {
-          playTrackByIdRef.current(activeQueue[nextIndex].id, true);
-        } else if (bgmRepeatMode === 1 || bgmRepeatMode === 3) {
-          // Playlist Repeat or Choice Repeat
-          playTrackByIdRef.current(activeQueue[0].id, true);
-        } else {
-          // Off
-          setIsBgmPlaying(false);
-          setIsSoundOn(false);
-          setCurrentBgmId(null);
-        }
+        // Off
+        setIsBgmPlaying(false);
+        setIsSoundOn(false);
+        setCurrentBgmId(null);
       }
     });
 
@@ -1436,6 +1444,7 @@ export default function App() {
       'REPEAT: PLAYLIST': 'リピート: プレイリスト',
       'REPEAT: TRACK (1)': 'リピート: 1曲 (1)',
       'REPEAT: CHOICE': 'リピート: チョイスのみ',
+      'Toggle Select Mode': '移動・削除用の複数選択モード切替',
       'Click to confirm': 'クリックして確定',
       'Delete': '削除',
       'Exit Fullscreen': 'フルスクリーン終了',
@@ -2737,8 +2746,8 @@ export default function App() {
     const sampleTrack = !userTrack ? SAMPLE_TRACKS.find(s => s.id === id) : undefined;
     if (!userTrack && !sampleTrack) return;
 
-    if (id === currentBgmId && !forcePlay) {
-      if (isBgmPlaying) {
+    if (id === currentBgmId && SoundManager.hasLoadedBgm()) {
+      if (!forcePlay && isBgmPlaying) {
         SoundManager.pauseBGM();
         setIsBgmPlaying(false);
         setIsSoundOn(false);
@@ -2749,7 +2758,14 @@ export default function App() {
             orbitRef.current.autoRotate = false;
           }
         }
-      } else {
+        return;
+      }
+
+      if (forcePlay) {
+        SoundManager.seekBgm(0);
+      }
+      const played = await SoundManager.playBGM();
+      if (played) {
         setIsBgmPlaying(true);
         setIsSoundOn(true);
         setSoundMode('bgm');
@@ -2761,10 +2777,9 @@ export default function App() {
             orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
           }
         }
-        SoundManager.playBGM();
         if (!isSfxMuted) setSfxMutedWithSpeed(true);
+        return;
       }
-      return;
     }
 
     const reqId = ++bgmLoadSeqRef.current;
@@ -2797,20 +2812,28 @@ export default function App() {
       await SoundManager.loadBGM(audioData);
       if (bgmLoadSeqRef.current !== reqId) return;
 
+      const played = await SoundManager.playBGM();
+      if (bgmLoadSeqRef.current !== reqId) return;
+
       setCurrentBgmId(id);
-      setIsBgmPlaying(true);
-      setIsSoundOn(true);
-      setSoundMode('bgm');
-      setIsAutoCycle(true);
-      if (isAutoTurnSync) {
-        setIsSlowRotate(true);
-        if (orbitRef.current && !isAutoCamera) {
-          orbitRef.current.autoRotate = true;
-          orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+      if (played) {
+        setIsBgmPlaying(true);
+        setIsSoundOn(true);
+        setSoundMode('bgm');
+        setIsAutoCycle(true);
+        if (isAutoTurnSync) {
+          setIsSlowRotate(true);
+          if (orbitRef.current && !isAutoCamera) {
+            orbitRef.current.autoRotate = true;
+            orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+          }
         }
+        if (!isSfxMuted) setSfxMutedWithSpeed(true);
+      } else {
+        setIsBgmPlaying(false);
+        setBgmErrorMsg('Failed to play audio track.');
+        setTimeout(() => setBgmErrorMsg(null), 4000);
       }
-      SoundManager.playBGM();
-      if (!isSfxMuted) setSfxMutedWithSpeed(true);
     } catch (e) {
       if (bgmLoadSeqRef.current !== reqId) return;
       console.error('Failed to load audio file:', e);
@@ -2843,6 +2866,11 @@ export default function App() {
     setConfirmDeleteSelected(false);
   }, [selectedTrackIds, activePlaylistId]);
 
+  useEffect(() => {
+    setSelectedTrackIds(new Set());
+    setIsPlaylistSelectMode(false);
+  }, [activePlaylistId]);
+
   const handleRemoveSelectedTracksClick = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     if (selectedTrackIds.size === 0) return;
@@ -2871,6 +2899,7 @@ export default function App() {
       return p;
     }));
     setSelectedTrackIds(new Set());
+    setIsPlaylistSelectMode(false);
     
     if (currentBgmId && selectedIds.includes(currentBgmId)) {
       SoundManager.stopBGM();
@@ -2922,6 +2951,7 @@ export default function App() {
       return p;
     }));
     setSelectedTrackIds(new Set()); // Clear selection after move
+    setIsPlaylistSelectMode(false);
   };
 
   const createPlaylist = () => {
@@ -2997,7 +3027,7 @@ export default function App() {
     return bgmPlaylist;
   };
 
-  const startOrResumeLinkedBgm = () => {
+  const startOrResumeLinkedBgm = async () => {
     if (bgmRepeatMode === 3) {
       if (validChoiceTrackIds.length === 0) {
         setIsBgmPlaying(false);
@@ -3005,21 +3035,27 @@ export default function App() {
         setTimeout(() => setBgmErrorMsg(null), 3000);
         return false;
       }
-      if (currentBgmId !== null && validChoiceTrackIds.includes(currentBgmId)) {
-        setIsBgmPlaying(true);
-        SoundManager.playBGM();
+      if (currentBgmId !== null && validChoiceTrackIds.includes(currentBgmId) && SoundManager.hasLoadedBgm()) {
+        const played = await SoundManager.playBGM();
+        setIsBgmPlaying(played);
+        if (!played) {
+          await playTrackById(currentBgmId, true);
+        }
       } else {
-        playTrackById(validChoiceTrackIds[0], true);
+        await playTrackById(validChoiceTrackIds[0], true);
       }
       return true;
     }
     const startId = currentBgmId ?? getDefaultStartTrackId();
-    if (currentBgmId !== null) {
-      setIsBgmPlaying(true);
-      SoundManager.playBGM();
+    if (currentBgmId !== null && SoundManager.hasLoadedBgm()) {
+      const played = await SoundManager.playBGM();
+      setIsBgmPlaying(played);
+      if (!played) {
+        await playTrackById(currentBgmId, true);
+      }
       return true;
     } else if (startId) {
-      playTrackById(startId, true);
+      await playTrackById(startId, true);
       return true;
     }
     return false;
@@ -3063,7 +3099,7 @@ export default function App() {
     }
   };
 
-  const toggleBgmFromPlayer = () => {
+  const toggleBgmFromPlayer = async () => {
     if (isBgmPlaying) {
       setIsBgmPlaying(false);
       SoundManager.pauseBGM();
@@ -3082,22 +3118,26 @@ export default function App() {
           setTimeout(() => setBgmErrorMsg(null), 3000);
           return;
         }
-        setIsBgmPlaying(true);
-        setIsSoundOn(true);
-        setSoundMode('bgm');
-        setIsAutoCycle(true);
-        if (isAutoTurnSync) {
-          setIsSlowRotate(true);
-          if (orbitRef.current && !isAutoCamera) {
-            orbitRef.current.autoRotate = true;
-            orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+        if (currentBgmId !== null && validChoiceTrackIds.includes(currentBgmId) && SoundManager.hasLoadedBgm()) {
+          const played = await SoundManager.playBGM();
+          if (played) {
+            setIsBgmPlaying(true);
+            setIsSoundOn(true);
+            setSoundMode('bgm');
+            setIsAutoCycle(true);
+            if (isAutoTurnSync) {
+              setIsSlowRotate(true);
+              if (orbitRef.current && !isAutoCamera) {
+                orbitRef.current.autoRotate = true;
+                orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+              }
+            }
+            if (!isSfxMuted) setSfxMutedWithSpeed(true);
+          } else {
+            await playTrackById(currentBgmId, true);
           }
-        }
-        if (!isSfxMuted) setSfxMutedWithSpeed(true);
-        if (currentBgmId !== null && validChoiceTrackIds.includes(currentBgmId)) {
-          SoundManager.playBGM();
         } else {
-          playTrackById(validChoiceTrackIds[0], true);
+          await playTrackById(validChoiceTrackIds[0], true);
         }
         return;
       }
@@ -3105,23 +3145,26 @@ export default function App() {
       const startId = currentBgmId ?? getDefaultStartTrackId();
       if (!startId) return;
 
-      setIsBgmPlaying(true);
-      setIsSoundOn(true);
-      setSoundMode('bgm');
-      setIsAutoCycle(true);
-      if (isAutoTurnSync) {
-        setIsSlowRotate(true);
-        if (orbitRef.current && !isAutoCamera) {
-          orbitRef.current.autoRotate = true;
-          orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+      if (currentBgmId !== null && SoundManager.hasLoadedBgm()) {
+        const played = await SoundManager.playBGM();
+        if (played) {
+          setIsBgmPlaying(true);
+          setIsSoundOn(true);
+          setSoundMode('bgm');
+          setIsAutoCycle(true);
+          if (isAutoTurnSync) {
+            setIsSlowRotate(true);
+            if (orbitRef.current && !isAutoCamera) {
+              orbitRef.current.autoRotate = true;
+              orbitRef.current.autoRotateSpeed = rotateSpeed * (autoCameraReverse ? -1 : 1);
+            }
+          }
+          if (!isSfxMuted) setSfxMutedWithSpeed(true);
+        } else {
+          await playTrackById(currentBgmId, true);
         }
-      }
-      if (!isSfxMuted) setSfxMutedWithSpeed(true);
-      
-      if (currentBgmId !== null) {
-        SoundManager.playBGM();
       } else {
-        playTrackById(startId, true);
+        await playTrackById(startId, true);
       }
     }
   };
@@ -5979,7 +6022,18 @@ export default function App() {
               )}
               <button
                 type="button"
-                onClick={() => setBgmRepeatMode(prev => prev === 3 ? 0 : 3)}
+                onClick={() => {
+                  const nextMode = bgmRepeatMode === 3 ? 0 : 3;
+                  setBgmRepeatMode(nextMode);
+                  if (
+                    nextMode === 3 &&
+                    isBgmPlaying &&
+                    validChoiceTrackIds.length > 0 &&
+                    (!currentBgmId || !validChoiceTrackIds.includes(currentBgmId))
+                  ) {
+                    playTrackById(validChoiceTrackIds[0], true);
+                  }
+                }}
                 title={t('Choice Play & Repeat')}
                 className={`h-[18px] px-1.5 text-[8px] font-bold border leading-none flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                   bgmRepeatMode === 3
@@ -6032,26 +6086,6 @@ export default function App() {
                         <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-[var(--accent)] pointer-events-none" />
                       )}
                       <div className="flex items-center gap-2 overflow-hidden flex-1 min-w-0">
-                        <button
-                          type="button"
-                          onClick={(e) => toggleChoiceTrack(sample.id, e)}
-                          title={t('Toggle Choice Track')}
-                          className={`w-3.5 h-3.5 border flex items-center justify-center transition-colors cursor-pointer flex-shrink-0 ${
-                            isChosen
-                              ? (appTheme === 'peper'
-                                  ? 'bg-[#D95430] border-[#D95430] text-white force-white-text'
-                                  : appTheme === 'mocha'
-                                    ? 'bg-[#C48A58] border-[#C48A58] text-white force-white-text'
-                                    : `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`)
-                              : (appTheme === 'peper'
-                                  ? 'bg-white border-[#C2B6A2] text-[#73634F] hover:border-[#73634F]'
-                                  : appTheme === 'mocha'
-                                    ? 'bg-[#2C2119] border-[#7C6856] text-[#A59281] hover:border-[#C48A58]'
-                                    : 'bg-black/20 border-gray-500/70 text-gray-400 hover:border-gray-300')
-                          }`}
-                        >
-                          {isChosen ? <Check className="w-2.5 h-2.5 stroke-[3]" /> : <Volume2 className="w-2.5 h-2.5 opacity-40" />}
-                        </button>
                         <span className={`text-[9px] font-mono w-4 flex-shrink-0 ${
                           isCurrent ? `${highlightClasses.text} font-bold` : 'text-gray-500'
                         }`}>
@@ -6064,14 +6098,33 @@ export default function App() {
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
-                        {isTrackLoading ? (
-                          <span className={`text-[8px] font-mono uppercase tracking-wider animate-pulse ${highlightClasses.text}`}>
-                            {t('Loading...')}
-                          </span>
-                        ) : isTrackPlaying ? (
+                        <button
+                          type="button"
+                          onClick={(e) => toggleChoiceTrack(sample.id, e)}
+                          title={t('Toggle Choice Track')}
+                          className={`h-[18px] ${appLanguage === 'ja' ? 'w-[62px]' : 'w-[76px]'} px-1 border flex items-center justify-center gap-1 text-[8px] font-mono font-bold uppercase leading-none whitespace-nowrap transition-colors cursor-pointer flex-shrink-0 ${
+                            isTrackLoading ? 'animate-pulse ' : ''
+                          }${
+                            isChosen
+                              ? (appTheme === 'peper'
+                                  ? 'bg-[#D95430] border-[#D95430] text-white force-white-text'
+                                  : appTheme === 'mocha'
+                                    ? 'bg-[#C48A58] border-[#C48A58] text-white force-white-text'
+                                    : `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`)
+                              : (appTheme === 'peper'
+                                  ? 'bg-white border-[#C2B6A2] text-[#73634F] hover:border-[#73634F]'
+                                  : appTheme === 'mocha'
+                                    ? 'bg-[#2C2119] border-[#7C6856] text-[#A59281] hover:border-[#C48A58]'
+                                    : 'bg-black/20 border-gray-600 text-gray-400 hover:border-gray-300 hover:text-white')
+                          }`}
+                        >
+                          {isChosen ? <Check className="w-2.5 h-2.5 stroke-[3] shrink-0" /> : <Square className="w-2.5 h-2.5 opacity-60 shrink-0" />}
+                          {isTrackLoading ? t('Loading...') : t('CHOICE')}
+                        </button>
+                        {isTrackPlaying ? (
                           <Pause className={`w-3 h-3 ${highlightClasses.text}`} />
                         ) : (
-                          <Play className={`w-3 h-3 ${isCurrent ? highlightClasses.text : 'text-gray-500 group-hover:text-gray-300'}`} />
+                          <Play className={`w-3 h-3 ${isCurrent || isTrackLoading ? `${highlightClasses.text}${isTrackLoading ? ' animate-pulse' : ''}` : 'text-gray-500 group-hover:text-gray-300'}`} />
                         )}
                       </div>
                     </div>
@@ -6296,38 +6349,74 @@ export default function App() {
               </div>
             </div>
             
-            <div className={`mt-1 mb-2 px-1 flex items-center justify-between border-b ${appTheme === 'black' ? 'border-[#222225]' : 'border-[#323238]/50'} pb-2`}>
-              <div className="flex items-center gap-2 cursor-pointer group" onClick={() => {
-                const activePlaylist = playlists.find(p => p.id === activePlaylistId);
-                if (!activePlaylist) return;
-                const allActiveTrackIds = activePlaylist.trackIds;
-                if (allActiveTrackIds.length === 0) return;
-                
-                const isAllSelected = allActiveTrackIds.every(id => selectedTrackIds.has(id));
-                if (isAllSelected) {
-                  setSelectedTrackIds(new Set());
-                } else {
-                  setSelectedTrackIds(new Set(allActiveTrackIds));
-                }
-              }}>
-                <div className={`w-3 h-3 flex items-center justify-center border transition-colors ${
-                  playlists.find(p => p.id === activePlaylistId)?.trackIds.length && playlists.find(p => p.id === activePlaylistId)?.trackIds.every(id => selectedTrackIds.has(id))
-                    ? 'bg-[#323238] border-gray-500' 
-                    : 'bg-transparent border-gray-500 group-hover:border-gray-400'
-                }`}>
-                  {playlists.find(p => p.id === activePlaylistId)?.trackIds.length > 0 && playlists.find(p => p.id === activePlaylistId)?.trackIds.every(id => selectedTrackIds.has(id)) && <Check className="w-2.5 h-2.5 text-white" />}
+            <div className={`mt-1 mb-2 px-1 min-h-[24px] flex items-center justify-between gap-1.5 border-b ${appTheme === 'black' ? 'border-[#222225]' : 'border-[#323238]/50'} pb-2`}>
+              {isPlaylistSelectMode ? (
+                <div className="flex items-center gap-1.5 cursor-pointer group min-w-0" onClick={() => {
+                  const activePlaylist = playlists.find(p => p.id === activePlaylistId);
+                  if (!activePlaylist) return;
+                  const allActiveTrackIds = activePlaylist.trackIds;
+                  if (allActiveTrackIds.length === 0) return;
+                  
+                  const isAllSelected = allActiveTrackIds.every(id => selectedTrackIds.has(id));
+                  if (isAllSelected) {
+                    setSelectedTrackIds(new Set());
+                  } else {
+                    setSelectedTrackIds(new Set(allActiveTrackIds));
+                  }
+                }}>
+                  <div className={`w-3 h-3 flex items-center justify-center border transition-colors shrink-0 ${
+                    playlists.find(p => p.id === activePlaylistId)?.trackIds.length && playlists.find(p => p.id === activePlaylistId)?.trackIds.every(id => selectedTrackIds.has(id))
+                      ? 'bg-[#323238] border-gray-500' 
+                      : 'bg-transparent border-gray-500 group-hover:border-gray-400'
+                  }`}>
+                    {playlists.find(p => p.id === activePlaylistId)?.trackIds.length > 0 && playlists.find(p => p.id === activePlaylistId)?.trackIds.every(id => selectedTrackIds.has(id)) && <Check className="w-2.5 h-2.5 text-white" />}
+                  </div>
+                  <span className="text-[9px] font-bold text-gray-500 uppercase tracking-wider group-hover:text-gray-400 transition-colors select-none whitespace-nowrap">
+                    {selectedTrackIds.size}
+                  </span>
                 </div>
-                <span className="text-[9px] font-bold text-gray-500 uppercase tracking-widest group-hover:text-gray-400 transition-colors select-none">
-                  {selectedTrackIds.size > 0 ? `${selectedTrackIds.size} Selected` : '0 Selected'}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
+              ) : (
+                <div />
+              )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isPlaylistSelectMode) {
+                      setIsPlaylistSelectMode(false);
+                      setSelectedTrackIds(new Set());
+                      setConfirmDeleteSelected(false);
+                    } else {
+                      setIsPlaylistSelectMode(true);
+                    }
+                  }}
+                  title={t('Toggle Select Mode')}
+                  className={`h-[22px] px-2 text-[9px] font-bold uppercase tracking-wider border flex items-center gap-1 transition-colors cursor-pointer ${
+                    isPlaylistSelectMode
+                      ? (appTheme === 'mocha'
+                          ? 'bg-[#C48A58] border-[#C48A58] text-white force-white-text'
+                          : (appTheme === 'peper'
+                              ? 'bg-[#D95430] border-[#D95430] text-white force-white-text'
+                              : `${highlightClasses.bg} ${highlightClasses.border} ${highlightClasses.onBg}`))
+                      : (appTheme === 'peper'
+                          ? 'bg-white border-[#D1C7B4] text-[#73634F] hover:border-[#73634F] hover:text-[#2B221A]'
+                          : appTheme === 'mocha'
+                            ? 'bg-white border-[#7C6856] text-[#5C4C3E] hover:border-[#4A3A2C] hover:text-[#2C2119]'
+                            : (appTheme === 'light'
+                                ? 'bg-white border-gray-300 text-gray-700 hover:border-gray-500'
+                                : 'bg-[#1a1a1e] border-[#323238] text-gray-400 hover:border-gray-400 hover:text-white'))
+                  }`}
+                >
+                  <Check className="w-2.5 h-2.5 stroke-[2.5] shrink-0" />
+                  SELECT
+                </button>
                 {playlists.length > 1 && (
-                  <div className="relative inline-flex items-center">
+                  <div className={`relative inline-flex items-center ${!isPlaylistSelectMode || selectedTrackIds.size === 0 ? 'opacity-40' : ''}`}>
                     <select 
                       onChange={(e) => moveSelectedTracksToPlaylist(e.target.value)}
                       value=""
-                      className="move-to-select w-28 text-[9px] font-bold uppercase border px-2 py-0.5 pr-5 outline-none cursor-pointer transition-colors appearance-none"
+                      disabled={!isPlaylistSelectMode || selectedTrackIds.size === 0}
+                      className="move-to-select w-24 h-[22px] text-[9px] font-bold uppercase border px-2 pr-5 outline-none cursor-pointer disabled:cursor-not-allowed transition-colors appearance-none"
                       title={t('Move selected tracks to another playlist')}
                     >
                       <option value="" disabled className="move-to-placeholder">{t('Move to...')}</option>
@@ -6340,12 +6429,12 @@ export default function App() {
                 )}
                 <button
                   onClick={handleRemoveSelectedTracksClick}
-                  disabled={selectedTrackIds.size === 0}
+                  disabled={!isPlaylistSelectMode || selectedTrackIds.size === 0}
                   className={`track-delete-btn p-1 transition-all border flex items-center gap-1 ${
                     confirmDeleteSelected ? 'confirming' : ''
-                  } ${selectedTrackIds.size === 0 ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'}`}
+                  } ${!isPlaylistSelectMode || selectedTrackIds.size === 0 ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'}`}
                   title={
-                    selectedTrackIds.size === 0 
+                    !isPlaylistSelectMode || selectedTrackIds.size === 0 
                       ? t('No tracks selected') 
                       : confirmDeleteSelected 
                         ? t('Click again to delete selected tracks') 
@@ -6386,28 +6475,30 @@ export default function App() {
                   <div 
                     key={`${track.id}-${idx}`} 
                     onClick={() => playTrackById(track.id)}
-                    className={`group relative overflow-hidden flex items-center justify-between p-2 border bg-[#121214] border-[#323238] hover:border-gray-500 transition-all cursor-pointer select-none ${
+                    className={`group relative overflow-hidden flex items-center justify-between px-2 py-1.5 h-[32px] border bg-[#121214] border-[#323238] hover:border-gray-500 transition-colors cursor-pointer select-none ${
                       currentBgmId === track.id ? highlightClasses.border : ''
                     }`}
                   >
                     {isChosen && (
                       <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-[var(--accent)] pointer-events-none" />
                     )}
-                    <div className="flex items-center gap-2 overflow-hidden flex-1 min-w-0">
-                      <div 
-                        className="flex items-center justify-center p-1 -ml-1 cursor-pointer flex-shrink-0"
-                        onClick={(e) => toggleTrackSelection(track.id, e)}
-                      >
-                        <div className={`w-3 h-3 border flex items-center justify-center transition-colors ${
-                          selectedTrackIds.has(track.id) 
-                          ? 'bg-[#323238] border-gray-500' 
-                          : 'border-gray-500'
-                        }`}>
-                          {selectedTrackIds.has(track.id) && <Check className="w-2.5 h-2.5 text-white" />}
+                    <div className="flex items-center gap-2 overflow-hidden flex-1 min-w-0 h-[18px]">
+                      {isPlaylistSelectMode && (
+                        <div 
+                          className="flex items-center justify-center h-[18px] px-0.5 -ml-0.5 cursor-pointer flex-shrink-0"
+                          onClick={(e) => toggleTrackSelection(track.id, e)}
+                        >
+                          <div className={`w-3 h-3 border flex items-center justify-center transition-colors ${
+                            selectedTrackIds.has(track.id) 
+                            ? 'bg-[#323238] border-gray-500' 
+                            : 'border-gray-500'
+                          }`}>
+                            {selectedTrackIds.has(track.id) && <Check className="w-2.5 h-2.5 text-white" />}
+                          </div>
                         </div>
-                      </div>
-                      <span className={`text-[10px] truncate ${
-                        currentBgmId === track.id ? `${highlightClasses.text} font-bold` : (selectedTrackIds.has(track.id) ? highlightClasses.text : 'text-white')
+                      )}
+                      <span className={`text-[10px] leading-none truncate ${
+                        currentBgmId === track.id ? `${highlightClasses.text} font-bold` : (isPlaylistSelectMode && selectedTrackIds.has(track.id) ? highlightClasses.text : 'text-white')
                       }`}>
                         {track.name}
                       </span>
@@ -6447,7 +6538,7 @@ export default function App() {
                         type="button"
                         onClick={(e) => toggleChoiceTrack(track.id, e)}
                         title={t('Toggle Choice Track')}
-                        className={`w-3.5 h-3.5 border flex items-center justify-center transition-colors cursor-pointer flex-shrink-0 ${
+                        className={`h-[18px] px-1.5 border flex items-center justify-center gap-1 text-[8px] font-mono font-bold uppercase leading-none transition-colors cursor-pointer flex-shrink-0 ${
                           isChosen
                             ? (appTheme === 'peper'
                                 ? 'bg-[#D95430] border-[#D95430] text-white force-white-text'
@@ -6458,10 +6549,11 @@ export default function App() {
                                 ? 'bg-white border-[#C2B6A2] text-[#73634F] hover:border-[#73634F]'
                                 : appTheme === 'mocha'
                                   ? 'bg-[#2C2119] border-[#7C6856] text-[#A59281] hover:border-[#C48A58]'
-                                  : 'bg-black/20 border-gray-500/70 text-gray-400 hover:border-gray-300')
+                                  : 'bg-black/20 border-gray-600 text-gray-400 hover:border-gray-300 hover:text-white')
                         }`}
                       >
-                        {isChosen ? <Check className="w-2.5 h-2.5 stroke-[3]" /> : <Volume2 className="w-2.5 h-2.5 opacity-40" />}
+                        {isChosen ? <Check className="w-2.5 h-2.5 stroke-[3] shrink-0" /> : <Square className="w-2.5 h-2.5 opacity-60 shrink-0" />}
+                        {t('CHOICE')}
                       </button>
                     </div>
                   </div>

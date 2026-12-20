@@ -8,8 +8,6 @@ export class SoundManager {
   private static isMuted: boolean = false;
   
   private static bgmAudioElement: HTMLAudioElement | null = null;
-  private static bgmGain: GainNode | null = null;
-  private static bgmSourceNode: MediaElementAudioSourceNode | null = null;
   private static bgmIsPlaying: boolean = false;
 
   private static getCtx() {
@@ -25,9 +23,6 @@ export class SoundManager {
   static setMuted(muted: boolean) {
     this.isMuted = muted;
     this.updateMasterVolume();
-    if (this.bgmAudioElement && !this.bgmSourceNode) {
-        this.bgmAudioElement.volume = this.isMuted ? 0 : this.bgmVolume;
-    }
   }
 
   static setVolume(volume: number) {
@@ -42,41 +37,75 @@ export class SoundManager {
   private static bgmOnEndedCallback: (() => void) | null = null;
   static setBgmEndedCallback(callback: () => void) {
     this.bgmOnEndedCallback = callback;
-    if (this.bgmAudioElement) {
-      this.bgmAudioElement.onended = this.bgmOnEndedCallback;
-    }
+  }
+
+  static hasLoadedBgm(): boolean {
+    return Boolean(this.bgmAudioElement && this.bgmAudioElement.src && !this.bgmAudioElement.error);
   }
 
   static async loadBGM(file: File | Blob): Promise<string> {
     try {
       if (!this.bgmAudioElement) {
         this.bgmAudioElement = new Audio();
-        // this.bgmAudioElement.loop = true; // DO NOT SET LOOP TO TRUE
-        if (this.bgmOnEndedCallback) {
-          this.bgmAudioElement.onended = this.bgmOnEndedCallback;
-        }
-        try {
-            const ctx = this.getCtx();
-            this.bgmGain = ctx.createGain();
-            this.bgmGain.connect(this.masterGain!);
-            this.bgmGain.gain.value = this.bgmVolume;
-            // Note: iOS Safari sometimes fails strictly here. Fallback below.
-            this.bgmSourceNode = ctx.createMediaElementSource(this.bgmAudioElement);
-            this.bgmSourceNode.connect(this.bgmGain);
-        } catch (err) {
-            console.warn("bypassing WebAudio for BGM", err);
-            this.bgmSourceNode = null;
-            this.bgmAudioElement.volume = this.isMuted ? 0 : this.bgmVolume;
-        }
-      } else {
-          this.bgmAudioElement.pause();
-          if (this.bgmAudioElement.src && this.bgmAudioElement.src.startsWith('blob:')) {
-              URL.revokeObjectURL(this.bgmAudioElement.src);
+        this.bgmAudioElement.preload = 'auto';
+        this.bgmAudioElement.onended = () => {
+          this.bgmIsPlaying = false;
+          if (this.bgmOnEndedCallback) {
+            this.bgmOnEndedCallback();
           }
+        };
+        this.bgmAudioElement.onpause = () => {
+          this.bgmIsPlaying = false;
+        };
+        this.bgmAudioElement.onplay = () => {
+          this.bgmIsPlaying = true;
+        };
+      } else {
+        this.bgmAudioElement.pause();
+        this.bgmIsPlaying = false;
+        if (this.bgmAudioElement.src && this.bgmAudioElement.src.startsWith('blob:')) {
+          URL.revokeObjectURL(this.bgmAudioElement.src);
+        }
       }
 
-      this.bgmAudioElement.src = URL.createObjectURL(file);
-      this.bgmAudioElement.load();
+      const audioEl = this.bgmAudioElement;
+      audioEl.muted = false;
+      audioEl.volume = Math.max(0, Math.min(1, this.bgmVolume));
+      const objectUrl = URL.createObjectURL(file);
+
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const cleanup = () => {
+          audioEl.removeEventListener('loadeddata', onReady);
+          audioEl.removeEventListener('canplay', onReady);
+          audioEl.removeEventListener('error', onError);
+          clearTimeout(timer);
+        };
+        const onReady = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve();
+        };
+        const onError = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new Error('Failed to decode audio data'));
+        };
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve();
+        }, 4000);
+
+        audioEl.addEventListener('loadeddata', onReady);
+        audioEl.addEventListener('canplay', onReady);
+        audioEl.addEventListener('error', onError);
+        audioEl.src = objectUrl;
+        audioEl.load();
+      });
 
       return (file as File).name || 'stored-track';
     } catch (e) {
@@ -94,32 +123,41 @@ export class SoundManager {
   }
 
   static pauseBGM() {
-    if (this.bgmAudioElement && this.bgmIsPlaying) {
+    if (this.bgmAudioElement) {
       this.bgmAudioElement.pause();
-      this.bgmIsPlaying = false;
     }
+    this.bgmIsPlaying = false;
   }
 
-  static playBGM() {
-    if (!this.bgmAudioElement) return;
-    
-    if (this.bgmIsPlaying) return;
+  static async playBGM(): Promise<boolean> {
+    if (!this.bgmAudioElement || !this.bgmAudioElement.src) return false;
 
-    if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume();
+    this.bgmAudioElement.muted = false;
+    this.bgmAudioElement.volume = Math.max(0, Math.min(1, this.bgmVolume));
+    if (this.bgmAudioElement.ended) {
+      this.bgmAudioElement.currentTime = 0;
     }
 
-    this.bgmAudioElement.play().catch(console.error);
-    this.bgmIsPlaying = true;
+    if (!this.bgmAudioElement.paused) {
+      this.bgmIsPlaying = true;
+      return true;
+    }
+
+    try {
+      await this.bgmAudioElement.play();
+      this.bgmIsPlaying = true;
+      return true;
+    } catch (err) {
+      console.error('Failed to play BGM:', err);
+      this.bgmIsPlaying = false;
+      return false;
+    }
   }
 
   static setBgmVolume(volume: number) {
-    this.bgmVolume = volume;
-    if (this.bgmGain) {
-      this.bgmGain.gain.setTargetAtTime(this.bgmVolume, this.getCtx().currentTime, 0.1);
-    }
-    if (this.bgmAudioElement && !this.bgmSourceNode) {
-        this.bgmAudioElement.volume = this.isMuted ? 0 : this.bgmVolume;
+    this.bgmVolume = Math.max(0, Math.min(1, volume));
+    if (this.bgmAudioElement) {
+      this.bgmAudioElement.volume = this.bgmVolume;
     }
   }
 

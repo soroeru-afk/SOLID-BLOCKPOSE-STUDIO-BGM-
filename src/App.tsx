@@ -77,6 +77,11 @@ const SAMPLE_TRACKS: SampleTrack[] = [
     name: 'Outfoxing (MDN Sample)',
     url: 'https://raw.githubusercontent.com/mdn/webaudio-examples/main/audio-basics/outfoxing.mp3',
   },
+  {
+    id: 'sample-above-the-gravity-vocal',
+    name: 'Above The Gravity (Vocal Ver.)',
+    url: './assets/aistudio/Above_The_Gravity__Vocal_Ver.__d8a4c5e1.mp3',
+  },
 ];
 
 export const THEME_ACCENTS: Record<AppTheme, { name: string; color: string }> = {
